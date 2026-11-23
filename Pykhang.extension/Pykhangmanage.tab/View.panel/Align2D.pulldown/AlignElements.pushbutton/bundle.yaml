@@ -1,0 +1,9 @@
+title: Căn lề
+tooltip: >-
+  Bấm kiểu căn rồi chọn vật mốc đứng yên và từng vật cần căn; mỗi lần bấm chạy ngay.
+  Hỗ trợ 8 chế độ theo mép, tim khung bao và điểm đặt của thiết bị, ống, tag, chữ, viewport.
+  Chọn sẵn một nhóm rồi bấm vật mốc trong nhóm để căn cả nhóm.
+  Esc khi chọn đích để đổi mốc; Esc khi chọn mốc để về bảng chọn.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

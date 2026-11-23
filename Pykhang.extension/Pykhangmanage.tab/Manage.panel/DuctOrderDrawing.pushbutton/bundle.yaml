@@ -1,0 +1,6 @@
+title: "Bản vẽ đặt\nhàng ống gió"
+tooltip: >-
+  Chọn lại các đốt/phụ kiện đầu ra sau Split. Kiểm tra host Tap chia ảo, đối chiếu
+  chiều dài mặt–mặt với hồ sơ, rồi tạo view và sheet đặt hàng cùng mã và số lượng
+  như Xuất đơn ống gió. Một lần Undo hoàn tác toàn bộ.
+author: Pykhang

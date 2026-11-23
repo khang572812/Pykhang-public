@@ -1,0 +1,100 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Van &amp; phụ kiện"
+        Width="560" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9"
+        ShowInTaskbar="False" ResizeMode="NoResize">
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border x:Name="HeaderBar" Background="#181825" CornerRadius="7,7,0,0"
+                    MouseLeftButtonDown="header_drag">
+                <Grid Margin="14,0,4,0">
+                    <TextBlock Text="PYKHANG · Van &amp; phụ kiện" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    <Button Content="×" HorizontalAlignment="Right"
+                            Style="{DynamicResource HeaderCloseButtonStyle}"
+                            Click="cancel_click"/>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="1" Margin="16,14,16,12">
+                <TextBlock Text="CHỌN FAMILY (Tự chọn Type đúng đường kính ống)"
+                           Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72"/>
+                        <ColumnDefinition Width="118"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="36"/>
+                        <RowDefinition Height="36"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="Thiết bị" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                    <TextBox x:Name="tb_filter_dev" Grid.Column="1" Height="28" Margin="0,0,8,0"
+                             Padding="6,3" Background="#111827" Foreground="#F8FAFC"
+                             BorderBrush="#334155" VerticalContentAlignment="Center"
+                             ToolTip="Lọc tên family thiết bị"/>
+                    <ComboBox x:Name="cb_device" Grid.Column="2" Height="28"
+                              VerticalContentAlignment="Center"/>
+
+                    <TextBlock Grid.Row="1" Text="Bích" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                    <TextBox x:Name="tb_filter_flg" Grid.Row="1" Grid.Column="1" Height="28" Margin="0,0,8,0"
+                             Padding="6,3" Background="#111827" Foreground="#F8FAFC"
+                             BorderBrush="#334155" VerticalContentAlignment="Center"
+                             ToolTip="Lọc tên family mặt bích"/>
+                    <ComboBox x:Name="cb_flange" Grid.Row="1" Grid.Column="2" Height="28"
+                              VerticalContentAlignment="Center"/>
+                </Grid>
+
+                <TextBlock Text="HƯỚNG LẮP &amp; GÓC XOAY QUANH TRỤC ỐNG"
+                           Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,4,0,8"/>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <CheckBox x:Name="ck_mirror_flange" Content="Hai bích quay mặt vào nhau"
+                              Foreground="#F1F5F9" Margin="0,0,22,0" VerticalContentAlignment="Center"/>
+                    <CheckBox x:Name="ck_flip_device" Content="Đảo chiều thiết bị"
+                              Foreground="#F1F5F9" VerticalContentAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <TextBlock Text="Xoay quanh trục (°)" VerticalAlignment="Center" Foreground="#E2E8F0"
+                               Margin="0,0,10,0"/>
+                    <TextBox x:Name="tb_spin_deg" Width="62" Height="28" Padding="6,3"
+                             Background="#111827" Foreground="#F8FAFC" BorderBrush="#334155"
+                             VerticalContentAlignment="Center" Text="0"/>
+                    <Button Content="0°" Margin="8,0,0,0" Height="28" Width="40"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="preset_spin_click"/>
+                    <Button Content="45°" Margin="6,0,0,0" Height="28" Width="44"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="preset_spin_click"/>
+                    <Button Content="90°" Margin="6,0,0,0" Height="28" Width="44"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="preset_spin_click"/>
+                </StackPanel>
+
+                <Border Background="#111827" CornerRadius="5" Padding="10">
+                    <TextBlock Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" LineHeight="16"
+                               Text="Bấm Chèn vào ống rồi click trực tiếp lên thân ống thẳng (ESC để kết thúc). Tự động cắt ống theo đúng chiều dài bích – van – bích và đấu nối hai đầu."/>
+                </Border>
+            </StackPanel>
+
+            <Border Grid.Row="2" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Đóng" Width="84" Margin="0,0,8,0" IsCancel="True"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="cancel_click"/>
+                    <Button Content="Chèn vào ống" MinWidth="128" IsDefault="True"
+                            Style="{DynamicResource PrimaryButtonStyle}" Click="run_click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

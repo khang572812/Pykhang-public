@@ -1,0 +1,5 @@
+title: "Giữa dọc"
+tooltip: "Chọn vật mốc đứng yên để căn tim khung bao theo cột dọc; bấm từng vật cần căn để chạy ngay. Hỗ trợ đối tượng model và 2D."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

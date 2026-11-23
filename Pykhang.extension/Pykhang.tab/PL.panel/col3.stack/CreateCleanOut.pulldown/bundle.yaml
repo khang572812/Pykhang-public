@@ -1,0 +1,6 @@
+﻿title: "Create CleanOut"
+tooltip: "Tự động tạo nút bịt thông tắc (Branch CleanOut, Axis CleanOut)."
+author: "Pykhang"
+layout:
+  - BranchCleanOut
+  - AxisCleanOut

@@ -1,0 +1,1158 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang — MEP Setting"
+        Height="780" Width="1100"
+        MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- DataGrid Dark Theme -->
+        <Style x:Key="DarkDataGrid" TargetType="DataGrid">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="RowBackground" Value="#1E1E2D"/>
+            <Setter Property="AlternatingRowBackground" Value="#252538"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="RowHeight" Value="28"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <!-- Primary Action Button -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="14,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E40AF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary Button -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="12,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Header Utility Button (Import/Export JSON) -->
+        <Style x:Key="HeaderUtilButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="8,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#313346"/>
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TabControl Single Row Header (Chống rớt dòng làm nhảy Tab) -->
+        <Style TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid ClipToBounds="True" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Local">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <UniformGrid Rows="1" Grid.Row="0" IsItemsHost="True" Margin="0,0,0,6"/>
+                            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderThickness="0">
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TabItem Dark Theme -->
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="tabBorder" Background="#181825" BorderBrush="#2B2D3C" BorderThickness="1" Padding="8,8" Margin="2,0" CornerRadius="5">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="tabBorder" Property="Background" Value="#252538"/>
+                                <Setter TargetName="tabBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter Property="Foreground" Value="#38BDF8"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,6,0,2"/>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Background" Value="#1E1E2D"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" CornerRadius="8" BorderBrush="#2B2D3C" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header Bar -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#2563EB" CornerRadius="4" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="PYKHANG" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="MEP CONFIGURATION CENTER (BIM SPEC)" Foreground="#F8FAFC" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Cấu hình quy chuẩn MEP: Ống gió, Chiller, Cấp thoát nước &amp; Chữa cháy" Foreground="#64748B" FontSize="10.5" Margin="0,1,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button x:Name="btnImportSpec" Style="{StaticResource HeaderUtilButtonStyle}" Content="📥 Nạp Spec" Margin="0,0,6,0" ToolTip="Nạp cấu hình chuẩn của dự án từ file .json"/>
+                        <Button x:Name="btnExportSpec" Style="{StaticResource HeaderUtilButtonStyle}" Content="📤 Xuất Spec" ToolTip="Xuất cấu hình hiện tại ra file .json cho nhóm"/>
+                    </StackPanel>
+
+                    <Button x:Name="btnClose" Grid.Column="3" Content="✕" Width="26" Height="26"
+                            Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                            FontSize="12" Cursor="Hand" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Content Tabs (4 Tab: Ống gió | Chiller | Cấp thoát nước | Chữa cháy) -->
+            <TabControl x:Name="tabMain" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="12,8,12,4">
+                
+                <!-- ==================== TAB 1: ỐNG GIÓ ==================== -->
+                <TabItem Header="Ống gió" x:Name="tabDuct">
+                    <Grid Margin="0,2,0,0">
+                        <TabControl x:Name="tabDuctSections" Background="Transparent" BorderThickness="0">
+                            <TabControl.Resources>
+                                <Style TargetType="TabItem">
+                                    <Setter Property="Foreground" Value="#94A3B8"/>
+                                    <Setter Property="FontSize" Value="11.5"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="TabItem">
+                                                <Border x:Name="subTabBorder" Background="#252538" BorderBrush="#383A4C" BorderThickness="1" Padding="14,6" Margin="0,0,6,0" CornerRadius="4">
+                                                    <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="subTabBorder" Property="Background" Value="#1D4ED8"/>
+                                                        <Setter TargetName="subTabBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Foreground" Value="#F8FAFC"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </TabControl.Resources>
+
+                            <!-- ==================== SECTION 01: GIA CÔNG ==================== -->
+                            <TabItem Header="01  Gia công">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="2,4,6,6">
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="1. QUY CÁCH TÔN &amp; PHÂN ĐỐT ỐNG GIÓ CHỮ NHẬT" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="Cơ sở tra: Cạnh dài nhất W = max(rộng, cao). Các giá trị chép từ bảng dự án; các mốc chưa rõ được giữ nguyên để xác nhận." Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <DataGrid x:Name="dgDuctMetal" Style="{StaticResource DarkDataGrid}"
+                                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                  HeadersVisibility="Column" Height="150" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Cạnh dài nhất W (mm)" Binding="{Binding C0}" Width="200"/>
+                                                <DataGridTextColumn Header="Độ dày tôn (mm)" Binding="{Binding C1}" Width="130"/>
+                                                <DataGridTextColumn Header="Dung sai (mm)" Binding="{Binding C2}" Width="130"/>
+                                                <DataGridTextColumn Header="Trạng thái nguồn" Binding="{Binding C3}" Width="*"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="CHỈNH SỬA DÒNG BẢNG TÔN ĐANG CHỌN (SELECTED ROW DETAIL)" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.4*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Nhãn nguồn (W):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_source_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Cận dưới:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_sheet_bands_min_op" Height="24" FontSize="11" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Cận trên:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_sheet_bands_max_op" Height="24" FontSize="11" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="Đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="Độ dày (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_thickness_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="12">
+                                                        <TextBlock Text="Dung sai (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_tolerance_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Trạng thái:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_sheet_bands_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Ghi chú xác nhận / căn cứ:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Ghi chú dòng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_sheet_bands_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="THÔNG SỐ PHÂN ĐỐT &amp; MỐI NỐI TIÊU CHUẨN" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Split Duct đọc trực tiếp L chuẩn và Đốt min đã lưu tại đây. Dòng theo dải được ưu tiên; ô trống dùng thông số chung. Tra max(rộng, cao) cho chữ nhật; đường kính cho tròn. Nẹp/bích là thông tin đối chiếu, Family nối thực tế theo Duct Type trong Revit."
+                                                           Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Kiểu nẹp / Bích liên kết:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDuctJointType" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Chiều dài đốt ống chuẩn (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDuctStdLength" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Đốt ngắn tối thiểu (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDuctMinRemainder" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="70"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Độ dày tôn tham chiếu:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDuctSheetThickness" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Mã hiệu vật tư:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDuctItemCode" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Đơn vị:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDuctUnit" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="Ghi chú cơ sở quy cách ống gió:" Style="{StaticResource FieldLabel}"/>
+                                                <TextBox x:Name="txtDuctBasisNote" Style="{StaticResource DarkTextBox}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Expander Header="Chi tiết phân đốt theo dải kích thước &amp; hình dạng (Duct Size Bands)" Foreground="#38BDF8" FontSize="11" Margin="0,2,0,0" IsExpanded="False">
+                                            <Border Background="#1E1E2E" CornerRadius="4" Padding="8,6" Margin="0,4,0,0">
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="105"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="65"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Dải cỡ / Hình dạng" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="1" Text="L chuẩn (mm)" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="3" Text="Đốt min (mm)" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="5" Text="Nẹp / Bích" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="7" Text="Dày (mm)" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="9" Text="Vật liệu tôn" Foreground="#94A3B8" FontSize="10.5" FontWeight="SemiBold"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="105"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="65"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="0 &lt; max(W,H) ≤ 400" Foreground="#E2E8F0" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctB1Len" Grid.Column="1" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB1Rem" Grid.Column="3" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB1Joint" Grid.Column="5" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB1Thick" Grid.Column="7" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB1Mat" Grid.Column="9" Style="{StaticResource DarkTextBox}"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="105"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="65"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="400 &lt; max(W,H) ≤ 800" Foreground="#E2E8F0" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctB2Len" Grid.Column="1" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB2Rem" Grid.Column="3" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB2Joint" Grid.Column="5" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB2Thick" Grid.Column="7" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB2Mat" Grid.Column="9" Style="{StaticResource DarkTextBox}"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="105"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="65"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="max(W,H) &gt; 800" Foreground="#E2E8F0" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctB3Len" Grid.Column="1" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB3Rem" Grid.Column="3" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB3Joint" Grid.Column="5" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB3Thick" Grid.Column="7" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB3Mat" Grid.Column="9" Style="{StaticResource DarkTextBox}"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="105"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="65"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Ống tròn (Round)" Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctB4Len" Grid.Column="1" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB4Rem" Grid.Column="3" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB4Joint" Grid.Column="5" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB4Thick" Grid.Column="7" Style="{StaticResource DarkTextBox}"/>
+                                                        <TextBox x:Name="txtDuctB4Mat" Grid.Column="9" Style="{StaticResource DarkTextBox}"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </Expander>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- ==================== SECTION 02: TĂNG CỨNG ==================== -->
+                            <TabItem Header="02  Tăng cứng">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="2,4,6,6">
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="2. QUY CÁCH TĂNG CỨNG THÂN ỐNG (BODY REINFORCEMENT)" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="Gân nổi hoặc thép góc V gia cường thân ống theo dải kích thước. Phân biệt riêng với thép V làm thanh đỡ." Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <DataGrid x:Name="dgDuctStiffener" Style="{StaticResource DarkDataGrid}"
+                                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                  HeadersVisibility="Column" Height="150" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Cạnh lớn nhất (mm)" Binding="{Binding C0}" Width="200"/>
+                                                <DataGridTextColumn Header="Quy cách tăng cứng" Binding="{Binding C1}" Width="240"/>
+                                                <DataGridTextColumn Header="Ghi chú" Binding="{Binding C2}" Width="*"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="CHỈNH SỬA DÒNG BẢNG TĂNG CỨNG ĐANG CHỌN (SELECTED ROW DETAIL)" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.4*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="1.8*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Nhãn dải kích thước:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_source_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Cận dưới:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_stiffening_bands_min_op" Height="24" FontSize="11" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Cận trên:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_stiffening_bands_max_op" Height="24" FontSize="11" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="Đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="Quy cách tăng cứng (nguyên văn):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_spec_text" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Gân nổi (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_bead_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Thép V cạnh a (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_profile_a_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Thép V cạnh b (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_profile_b_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Thép V dày (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_profile_t_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Trạng thái:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_stiffening_bands_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Ghi chú xác nhận / căn cứ:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Ghi chú dòng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_bands_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="THÔNG SỐ BỐ TRÍ &amp; KHOẢNG CÁCH TĂNG CỨNG (LAYOUT RULES)" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Tăng cứng giữa L từ:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_middle_l_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="... đến L (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_middle_l_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Đốt tối đa (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_max_segment_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Gân cách nhau (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_bead_pitch_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="Gân đầu cách mép:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_end_offset_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Trạng thái bố trí:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_stiffening_layout_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Cần xác nhận bố trí:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Ghi chú bố trí tăng cứng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_stiffening_layout_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- ==================== SECTION 03: GIÁ ĐỠ ==================== -->
+                            <TabItem Header="03  Giá đỡ">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="2,4,6,6">
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="3. QUY CÁCH GIÁ TREO &amp; ĐỠ ỐNG GIÓ (DUCT SUPPORTS)" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="Chọn dòng kích cỡ rồi chọn Family/Type REE. Family còn thiếu được nạp từ Support.pushbutton/family khi mở công cụ; Family đã có được giữ nguyên." Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <DataGrid x:Name="dgDuctSupports" Style="{StaticResource DarkDataGrid}"
+                                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                  HeadersVisibility="Column" Height="170" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Chiều rộng (mm)" Binding="{Binding C0}" Width="115"/>
+                                                <DataGridTextColumn Header="Tôn" Binding="{Binding C1}" Width="60"/>
+                                                <DataGridTextColumn Header="Nẹp H×T @1.2m" Binding="{Binding C2}" Width="95"/>
+                                                <DataGridTextColumn Header="Gia cường" Binding="{Binding C3}" Width="85"/>
+                                                <DataGridTextColumn Header="Thép C đỡ" Binding="{Binding C4}" Width="80"/>
+                                                <DataGridTextColumn Header="Thép V đỡ" Binding="{Binding C5}" Width="80"/>
+                                                <DataGridTextColumn Header="U strut" Binding="{Binding C6}" Width="85"/>
+                                                <DataGridTextColumn Header="Ty/Nở" Binding="{Binding C7}" Width="80"/>
+                                                <DataGridTextColumn Header="Family/Type" Binding="{Binding C8}" Width="230"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="CHỈNH SỬA DÒNG BẢNG GIÁ ĐỠ ĐANG CHỌN (SELECTED ROW DETAIL)" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.2*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="45"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="45"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="1.1*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Nhãn kích cỡ:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_source_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Cận dưới:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_support_bands_min_op" Height="24" FontSize="10.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Cận trên:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_support_bands_max_op" Height="24" FontSize="10.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="Đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="Tôn (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_sheet_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="12">
+                                                        <TextBlock Text="Nẹp H×T @1.2m:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_batten_text" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="14">
+                                                        <TextBlock Text="Gia cường:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_support_bands_reinforcement_text" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Grid.Column="0"><TextBlock Text="Thép C đỡ:" Style="{StaticResource FieldLabel}"/><TextBox x:Name="txtDct_support_bands_steel_c_text" Style="{StaticResource DarkTextBox}"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Text="Thép V đỡ:" Style="{StaticResource FieldLabel}"/><TextBox x:Name="txtDct_support_bands_steel_v_text" Style="{StaticResource DarkTextBox}"/></StackPanel><StackPanel Grid.Column="4"><TextBlock Text="U strut:" Style="{StaticResource FieldLabel}"/><TextBox x:Name="txtDct_support_bands_steel_u_text" Style="{StaticResource DarkTextBox}"/></StackPanel><StackPanel Grid.Column="6"><TextBlock Text="Ty Ø (mm):" Style="{StaticResource FieldLabel}"/><TextBox x:Name="txtDct_support_bands_rod_mm" Style="{StaticResource DarkTextBox}"/></StackPanel><StackPanel Grid.Column="8"><TextBlock Text="Nở Ø (mm):" Style="{StaticResource FieldLabel}"/><TextBox x:Name="txtDct_support_bands_anchor_mm" Style="{StaticResource DarkTextBox}"/></StackPanel></Grid>
+                                                <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock x:Name="txtSupportFamilyBand" Text="Family/Type cho dải đang chọn:" Foreground="#CBD5E1" FontSize="11.5" VerticalAlignment="Center"/><ComboBox x:Name="cbSupportBandFamily" Grid.Column="2" Height="28" IsEditable="False" IsTextSearchEnabled="True" MaxDropDownHeight="300" ToolTip="Người dùng tự chọn Family/Type riêng cho từng dải kích cỡ."/></Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Grid Visibility="Collapsed">
+                                            <Border Background="#1E1E2E" CornerRadius="4" Padding="10,8" Margin="0,4,0,0">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="Family Giá đỡ Ống gió Chữ nhật:" Style="{StaticResource FieldLabel}"/>
+                                                            <ComboBox x:Name="cbDuctHangerSymbol" Height="25" FontSize="11"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="Family Giá đỡ Ống gió Tròn:" Style="{StaticResource FieldLabel}"/>
+                                                            <ComboBox x:Name="cbRoundDuctHangerSymbol" Height="25" FontSize="11"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Grid Margin="0,4,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="Khoảng lùi mép Cút / Côn / Tê (mm):" Style="{StaticResource FieldLabel}"/>
+                                                            <TextBox x:Name="txtDuctFittingOffset" Style="{StaticResource DarkTextBox}" Text="300"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="Khoảng vươn xà ngang 2 bên bảo ôn (mm):" Style="{StaticResource FieldLabel}"/>
+                                                            <TextBox x:Name="txtDuctClearanceWidth" Style="{StaticResource DarkTextBox}" Text="60"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <CheckBox x:Name="chkDuctFitInsulation" Content="Tự động hạ thanh đỡ xuống ôm ngoài lớp Bảo ôn đáy ống gió"
+                                                              Foreground="#CBD5E1" FontSize="11" Margin="0,6,0,4" IsChecked="True"/>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="160"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="90"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Cạnh &lt; 1000 mm:" Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctSpacingSmall" Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="2000"/>
+                                                        <ComboBox x:Name="cbDuctRodSmall" Grid.Column="3" Height="23" FontSize="11" IsEditable="True" Text="M8"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="160"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="90"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Cạnh 1000 – 1500 mm:" Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctSpacingMed" Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="1500"/>
+                                                        <ComboBox x:Name="cbDuctRodMed" Grid.Column="3" Height="23" FontSize="11" IsEditable="True" Text="M10"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="160"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="90"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Cạnh &gt; 1500 mm:" Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="txtDuctSpacingLarge" Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="1200"/>
+                                                        <ComboBox x:Name="cbDuctRodLarge" Grid.Column="3" Height="23" FontSize="11" IsEditable="True" Text="M12"/>
+                                                    </Grid>
+                                                    <TextBlock Text="Cơ sở kích cỡ theo nguồn:" Style="{StaticResource FieldLabel}"/>
+                                                    <TextBox x:Name="txtDct_support_setup_size_basis_text" Style="{StaticResource DarkTextBox}"/>
+                                                    <Grid Margin="0,4,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="140"/>
+                                                            <ColumnDefinition Width="8"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="8"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="Trạng thái:" Style="{StaticResource FieldLabel}"/>
+                                                            <ComboBox x:Name="cbDct_support_setup_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="Ghi chú xác nhận:" Style="{StaticResource FieldLabel}"/>
+                                                            <TextBox x:Name="txtDct_support_setup_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="4">
+                                                            <TextBlock Text="Ghi chú thêm:" Style="{StaticResource FieldLabel}"/>
+                                                            <TextBox x:Name="txtDct_support_setup_note" Style="{StaticResource DarkTextBox}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- ==================== SECTION 04: BỌC EI ==================== -->
+                            <TabItem Header="04  Bọc EI">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="2,4,6,6">
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="4. BỌC BẢO VỆ CHỐNG CHÁY &amp; TĂNG CỨNG EI (FIRE-RATED DUCT WRAPPING)" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="Hệ tấm chống cháy chuyên dụng (KHS.HF.Mpro14). Tách rõ số lớp, độ dày và gia cường n × M theo kích thước W và chiều dài đốt L. Bọc EI không thay thế cho lớp cách nhiệt thông thường." Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="THIẾT LẬP HỆ TẤM &amp; PHẠM VI ÁP DỤNG" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Sản phẩm tấm (nguyên văn):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_product" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Lọc Hệ Thống áp dụng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_system_filter" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Loại ống gió áp dụng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_duct_type_filter" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.5*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="1.5*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Nhãn dải L1:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l1_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="L1 từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l1_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="L1 đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l1_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Nhãn dải L2:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l2_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="L2 từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l2_min_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="L2 đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_l2_max_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="Giới hạn áp dụng / Lưu ý tiêu chuẩn:" Style="{StaticResource FieldLabel}"/>
+                                                <TextBox x:Name="txtDct_ei_setup_applicability_note" Style="{StaticResource DarkTextBox}"/>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Trạng thái hệ tấm:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_ei_setup_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Ghi chú xác nhận:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Ghi chú thêm:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_setup_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <DataGrid x:Name="dgDuctFire" Style="{StaticResource DarkDataGrid}"
+                                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                  HeadersVisibility="Column" Height="170" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Cấp EI" Binding="{Binding C0}" Width="90"/>
+                                                <DataGridTextColumn Header="Cạnh lớn nhất W (mm)" Binding="{Binding C1}" Width="150"/>
+                                                <DataGridTextColumn Header="Tấm (lớp × mm)" Binding="{Binding C2}" Width="120"/>
+                                                <DataGridTextColumn Header="600 ≤ L ≤ 1200" Binding="{Binding C3}" Width="110"/>
+                                                <DataGridTextColumn Header="1200 ≤ L ≤ 1800" Binding="{Binding C4}" Width="110"/>
+                                                <DataGridTextColumn Header="Điều kiện" Binding="{Binding C5}" Width="*"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="CHỈNH SỬA DÒNG BẢNG BỌC EI ĐANG CHỌN (SELECTED ROW DETAIL)" Foreground="#38BDF8" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="45"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="45"/>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="6"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Cấp EI (nhãn):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_ei_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Cấp EI (số):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_ei_classes" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Nhãn W:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_w_label" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="Toán tử:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_ei_rules_w_min_op" Height="24" FontSize="10.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="W từ (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_w_min" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="Toán tử:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_ei_rules_w_max_op" Height="24" FontSize="10.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="12">
+                                                        <TextBlock Text="W đến (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_w_max" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="14">
+                                                        <TextBlock Text="Số lớp tấm:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_layers" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="1.5*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Dày mỗi lớp (mm):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_layer_mm" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="L1: Số thanh n:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_l1_n" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="L1: Ty M:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_l1_m" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="6">
+                                                        <TextBlock Text="L2: Số thanh n:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_l2_n" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="8">
+                                                        <TextBlock Text="L2: Ty M:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_l2_m" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="10">
+                                                        <TextBlock Text="Điều kiện (nguyên văn):" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_condition" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Trạng thái quy tắc:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cbDct_ei_rules_status" Height="24" FontSize="11.5" IsEditable="True"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Ghi chú xác nhận / căn cứ:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_confirm_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Ghi chú dòng:" Style="{StaticResource FieldLabel}"/>
+                                                        <TextBox x:Name="txtDct_ei_rules_note" Style="{StaticResource DarkTextBox}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                </TabItem>
+
+                <!-- ==================== TAB 2: CHILLER ==================== -->
+                <TabItem Header="Chiller" x:Name="tabChiller">
+                    <Grid x:Name="chillerHost"/>
+                </TabItem>
+
+                <!-- ==================== TAB 3: CẤP THOÁT NƯỚC ==================== -->
+                <TabItem Header="Cấp thoát nước" x:Name="tabPlumbing">
+                    <Grid x:Name="plumbingHost"/>
+                </TabItem>
+
+                <!-- ==================== TAB 4: CHỮA CHÁY ==================== -->
+                <TabItem Header="Chữa cháy" x:Name="tabFire">
+                    <Grid x:Name="fireHost"/>
+                </TabItem>
+            </TabControl>
+
+            <!-- 3. Footer Bar -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="Hủy (Esc)"/>
+                    <Button x:Name="btnOk" Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="Lưu Cấu Hình Chuẩn BIM (Enter)"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

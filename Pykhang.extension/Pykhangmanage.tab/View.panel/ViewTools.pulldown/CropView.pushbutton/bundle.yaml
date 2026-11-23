@@ -1,0 +1,5 @@
+title: "Cắt vùng\nnhìn"
+tooltip: "Quét hai góc để cắt vùng nhìn hiện tại. Hỗ trợ mặt bằng, mặt đứng và mặt cắt xoay. View dùng Scope Box cần bỏ gán trước."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

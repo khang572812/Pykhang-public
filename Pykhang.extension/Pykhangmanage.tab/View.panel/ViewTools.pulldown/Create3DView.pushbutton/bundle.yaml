@@ -1,0 +1,5 @@
+title: "Tạo View\n3D"
+tooltip: "Tạo 3D theo nhóm model được chọn hoặc các tầng đã tích. Có Section Box và tự mở View mới sau khi tạo."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

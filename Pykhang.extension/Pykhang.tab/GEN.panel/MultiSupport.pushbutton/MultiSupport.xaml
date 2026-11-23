@@ -1,0 +1,60 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang — Multi Support" Width="620" Height="740"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip"
+        MinWidth="580" MinHeight="580" FontFamily="Segoe UI"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#CBD5E1"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Height" Value="28"/><Setter Property="Padding" Value="7,3"/><Setter Property="Margin" Value="0,3,0,8"/></Style>
+    <Style TargetType="ComboBox"><Setter Property="MinHeight" Value="28"/><Setter Property="Margin" Value="0,3,0,10"/></Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E2E8F0"/><Setter Property="Margin" Value="0,5,0,5"/></Style>
+    <Style TargetType="Button"><Setter Property="Background" Value="#334155"/><Setter Property="Foreground" Value="White"/><Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="BorderThickness" Value="0"/></Style>
+  </Window.Resources>
+  <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border x:Name="HeaderBar" Background="#181825" CornerRadius="7,7,0,0" Padding="18,14">
+        <DockPanel><Button x:Name="btnClose" DockPanel.Dock="Right" Content="✕" Background="Transparent" Padding="8,2"/>
+          <StackPanel><TextBlock Text="PYKHANG  /  SUPPORT" Foreground="#38BDF8" FontSize="10" FontWeight="Bold"/>
+            <TextBlock Text="Giá đỡ nhiều tuyến · nhiều tầng" FontSize="20" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,5,0,0"/></StackPanel>
+        </DockPanel>
+      </Border>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,12">
+        <StackPanel>
+          <TextBlock Text="Pipe, Duct và Cable Tray thẳng nằm ngang, song song; tiết diện giữ phương đứng. Các tầng dùng chung hai ty; U-bolt áp dụng cho Pipe." Foreground="#94A3B8" Margin="0,0,0,12"/>
+          <TextBlock Text="Thao tác"/>
+          <ComboBox x:Name="cbAction" SelectedIndex="0"><ComboBoxItem Content="Tạo cụm giá cho các tuyến đã chọn"/><ComboBoxItem Content="Cập nhật / căn lại cụm giá đã tạo"/></ComboBox>
+          <CheckBox x:Name="chkChillerMode" Content="Chế độ giá đôi Chiller (theo quy cách dự án 16 DN)" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,2,0,8"/>
+          <TextBlock Text="Family thanh ngang"/><ComboBox x:Name="cbFrame"/>
+          <TextBlock Text="Family U-bolt (khi bật đặt cùm Pipe)"/><ComboBox x:Name="cbClamp"/>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel><TextBlock Text="Bước dọc tuyến (mm)"/><TextBox x:Name="txtSpacing"/>
+              <TextBlock Text="Dư mỗi đầu xà (mm)"/><TextBox x:Name="txtOverhang"/>
+              <TextBlock Text="Cao tiết diện U (mm)"/><TextBox x:Name="txtSection"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2"><TextBlock Text="Lùi hai đầu đoạn chung (mm)"/><TextBox x:Name="txtEnd"/>
+              <TextBlock Text="Dung sai đáy cùng tầng (mm)"/><TextBox x:Name="txtTier"/>
+              <TextBlock Text="Đường kính ty (mm)"/><TextBox x:Name="txtRod"/>
+            </StackPanel>
+          </Grid>
+          <CheckBox x:Name="chkInsulation" Content="Tính cả bảo ôn đã có trong model"/>
+          <CheckBox x:Name="chkClamps" Content="Đặt U-bolt cho từng Pipe"/>
+          <CheckBox x:Name="chkRaycast" Content="Dò hai điểm neo lên sàn / dầm / mái bằng View 3D"/>
+          <TextBlock Text="View 3D dùng để dò neo (theo phạm vi và hiển thị của view)" Margin="0,8,0,0"/><ComboBox x:Name="cbView"/>
+          <TextBlock Text="Đích kết cấu"/><ComboBox x:Name="cbLink"/>
+          <TextBlock Text="Chiều cao neo từ tầng thấp nhất khi tắt dò ty (mm)"/><TextBox x:Name="txtRodHeight"/>
+          <TextBlock Text="Quy cách thép, ty và bước do bạn chọn theo hồ sơ dự án. Công cụ rải bước cố định trên đoạn chiều dài chung và chia tầng theo đáy ngoài tuyến." Foreground="#94A3B8" Margin="0,6,0,8"/>
+          <TextBlock x:Name="txtError" Foreground="#FBBF24" Margin="0,4,0,6"/>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="2" Background="#181825" Padding="18,12" CornerRadius="0,0,7,7">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Button x:Name="btnCancel" Content="Hủy"/>
+          <Button x:Name="btnContinue" Grid.Column="2" Content="Chọn &amp; xem trước" Background="#2563EB" FontWeight="SemiBold"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

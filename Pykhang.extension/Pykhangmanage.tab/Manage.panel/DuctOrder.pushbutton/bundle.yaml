@@ -1,0 +1,6 @@
+title: "Xuất đơn\nống gió thử"
+tooltip: >-
+  Xuất theo Excel Template có sẵn: Data_Revit → Detail → DHCT, kèm Kiểm tra.
+  Tôn theo MEP Config, gom chi tiết giống nhau, thông tin đầu đơn nhập sau.
+  Chỉ đọc model, không tự chia đốt hoặc gán mã quạt.
+author: Pykhang

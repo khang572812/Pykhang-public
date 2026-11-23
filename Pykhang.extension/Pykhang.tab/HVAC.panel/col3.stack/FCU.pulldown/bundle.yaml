@@ -1,0 +1,8 @@
+title: "FCU"
+tooltip: "Bộ công cụ dàn lạnh FCU (Gắn cổ bạt mềm & Bẫy xả nước ngưng)"
+author: "Pykhang"
+layout:
+  - CanvasFCU
+  - TrapDrainType1
+  - TrapDrainType2
+  - TrapDrainType3

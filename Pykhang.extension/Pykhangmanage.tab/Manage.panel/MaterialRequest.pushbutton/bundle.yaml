@@ -1,0 +1,5 @@
+title: "Xuất phiếu\nvật tư"
+tooltip: >-
+  Xuất phiếu yêu cầu cung cấp vật tư MEP độc lập theo biểu mẫu Excel chuẩn (Chiller, Cấp thoát nước, Chữa cháy).
+  Tự động bóc tách mô hình, tạo sheet Data_Revit và điền công thức Excel liên kết khối lượng.
+author: Pykhang

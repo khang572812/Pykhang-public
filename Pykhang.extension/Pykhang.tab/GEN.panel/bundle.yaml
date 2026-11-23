@@ -1,0 +1,14 @@
+title: "GEN"
+tooltip: "Các công cụ chung (General MEP Tools): Cấu hình, Giá đỡ, Bảo ôn, Cắt ống, Set Distance và Kiểm tra va chạm."
+author: "Pykhang"
+layout:
+  - MepConfig
+  - Support
+  - MultiSupport
+  - AutoInsulation
+  - Insulation
+  - CutGap
+  - HorizonGaps
+  - ClashDetect
+  - Bloom
+  - DeleteSystem

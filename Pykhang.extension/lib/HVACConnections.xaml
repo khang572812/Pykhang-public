@@ -1,0 +1,213 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kết nối HVAC"
+        Height="400" Width="420"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="12,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E40AF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="12,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HeaderCloseButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="0,7,0,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#EF4444"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#DC2626"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="CaretBrush" Value="#38BDF8"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border CornerRadius="8" Background="#1E1E2E" BorderBrush="#383A4C" BorderThickness="1.2">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border x:Name="HeaderBar" Grid.Row="0"
+                    Background="#181825"
+                    CornerRadius="7,7,0,0"
+                    BorderBrush="#2B2D3C"
+                    BorderThickness="0,0,0,1"
+                    Cursor="SizeAll">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Border Background="#2563EB" CornerRadius="3" Padding="5,2" Margin="0,0,8,0">
+                            <TextBlock Text="PYKHANG" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        </Border>
+                        <TextBlock x:Name="txtTitle" Text="Kết nối HVAC" FontSize="12.5" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="btnClose" Style="{StaticResource HeaderCloseButtonStyle}"
+                            HorizontalAlignment="Right" Content="✕"/>
+                </Grid>
+            </Border>
+
+            <!-- Body -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="14,10,14,6">
+                <StackPanel>
+                    <!-- Panel: Terminal Flex VCD -->
+                    <Border x:Name="pnlFlexVcd" Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="◈ Thiết lập Miệng gió - Ống mềm - VCD" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,6"/>
+                            
+                            <TextBlock Text="Loại ống mềm (Flex Duct Type):" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="cbFlexType" Height="28" VerticalContentAlignment="Center" Margin="0,0,0,8"/>
+
+                            <TextBlock Text="Đường kính ống mềm (mm):" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                            <TextBox x:Name="txtFlexDia" Text="200" Margin="0,0,0,8"/>
+
+                            <CheckBox x:Name="chkVcd" Content="Gắn van gió VCD (Duct Accessory)" Foreground="#F1F5F9" FontWeight="SemiBold" Margin="0,2,0,6"/>
+
+                            <TextBlock Text="Loại van VCD:" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="cbVcdType" Height="28" VerticalContentAlignment="Center" IsEnabled="False" Margin="0,0,0,4"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Panel: Canvas FCU -->
+                    <Border x:Name="pnlCanvas" Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,10" Margin="0,0,0,10" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="◈ Thiết lập Cổ bạt mềm (Canvas)" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,6"/>
+                            
+                            <TextBlock Text="Loại cổ bạt mềm (Canvas Family/Type):" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="cbCanvasType" Height="28" VerticalContentAlignment="Center" Margin="0,0,0,8"/>
+
+                            <TextBlock Text="• Tự động khớp kích thước (Width x Height hoặc Diameter) theo cổng thiết bị." FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                            <TextBlock Text="• Tự động xoay đúng phương pháp tuyến và kết nối vật lý với cổng FCU/Quạt." FontSize="11.5" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Instructions Card -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="10">
+                        <TextBlock x:Name="txtPromptHelp" Text="💡 Chọn cấu hình rồi bấm Bắt đầu chọn. Bấm ESC để kết thúc."
+                                   FontSize="11.5" Foreground="#38BDF8" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Content="Hủy (Esc)" Style="{StaticResource SecondaryButtonStyle}"/>
+                    <Button x:Name="btnOk" Grid.Column="2" Content="Bắt đầu chọn" Style="{StaticResource PrimaryButtonStyle}"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,569 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="[PYKHANG] MEP Clash Detector &amp; Resolution Assistant"
+        Height="650" Width="960"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI"
+        MinWidth="860" MinHeight="580">
+
+    <Window.Resources>
+        <!-- Primary Action Button Style -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E40AF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#334155"/>
+                                <Setter Property="Foreground" Value="#64748B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                                <Setter Property="Foreground" Value="#475569"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Accent Teal Button Style (for Section Box) -->
+        <Style x:Key="AccentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#0D9488"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#0F766E"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#115E59"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Window Header Close Button Style -->
+        <Style x:Key="HeaderCloseButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="0,7,0,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#EF4444"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#DC2626"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Window Header Minimize Button Style -->
+        <Style x:Key="HeaderMinButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#334155"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern TextBox Style -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="CaretBrush" Value="#38BDF8"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden"
+                                          Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter TargetName="border" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="border" Property="Background" Value="#1E1E30"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#262738"/>
+                                <Setter Property="Foreground" Value="#64748B"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#2D2E40"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern CheckBox Style -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,16,0"/>
+        </Style>
+
+        <!-- ComboBox Item Styling -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+
+        <!-- DataGrid Styles -->
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="BorderBrush" Value="#2B2D3C"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+
+        <Style TargetType="DataGridRow">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1E3A8A"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#2D3250"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <!-- Master Container with Rounded Corners & Subtle Border -->
+    <Border CornerRadius="8" Background="#1E1E2E" BorderBrush="#383A4C" BorderThickness="1.2">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36"/>  <!-- Header Bar -->
+                <RowDefinition Height="*"/>   <!-- Main Content -->
+                <RowDefinition Height="Auto"/><!-- Footer Actions -->
+            </Grid.RowDefinitions>
+
+            <!-- 1. Custom Title Bar / Header (Erik Frits Pattern) -->
+            <Border x:Name="HeaderBar" Grid.Row="0"
+                    Background="#181825"
+                    CornerRadius="7,7,0,0"
+                    BorderBrush="#2B2D3C"
+                    BorderThickness="0,0,0,1"
+                    Cursor="SizeAll">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <!-- Brand Badge -->
+                        <Border Background="#2563EB" CornerRadius="3" Padding="5,2" Margin="0,0,8,0">
+                            <TextBlock Text="PYKHANG" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        </Border>
+                        <!-- Tool Title -->
+                        <TextBlock Text="MEP CLASH DETECTOR &amp; RESOLUTION ASSISTANT" FontSize="12.5" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Window Control Buttons -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="btnMin" Style="{StaticResource HeaderMinButtonStyle}" Content="─"/>
+                        <Button x:Name="btnClose" Style="{StaticResource HeaderCloseButtonStyle}" Content="✕"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. Main Body Content -->
+            <Grid Grid.Row="1" Margin="12,10,12,6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/> <!-- Filter & Control Panel -->
+                    <RowDefinition Height="Auto"/> <!-- KPI Badges -->
+                    <RowDefinition Height="*"/>    <!-- Clashes DataGrid -->
+                </Grid.RowDefinitions>
+
+                <!-- Filter & Control Panel Card -->
+                <Border Grid.Row="0" Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,10" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Top Row: Scope & Disciplines CheckBoxes -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Scope ComboBox -->
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Phạm vi quét (Scope):" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="cbScope" SelectedIndex="0" Height="28" VerticalContentAlignment="Center">
+                                    <ComboBoxItem Content="Chỉ View hiện tại"/>
+                                    <ComboBoxItem Content="Toàn bộ dự án"/>
+                                    <ComboBoxItem Content="Đối tượng đang chọn"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Categories CheckBoxes -->
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,14,0,0">
+                                <WrapPanel Orientation="Horizontal">
+                                    <CheckBox x:Name="chkPipes" Content="Ống nước (Pipes)" IsChecked="True"/>
+                                    <CheckBox x:Name="chkDucts" Content="Ống gió (Ducts)" IsChecked="True"/>
+                                    <CheckBox x:Name="chkTray" Content="Máng cáp (Cable Tray)" IsChecked="True"/>
+                                    <CheckBox x:Name="chkStruct" Content="Kết cấu (Beam/Col/Wall)" IsChecked="True"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Bottom Row: Priority Filter & Keyword Search -->
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Priority Filter ComboBox -->
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Lọc mức độ ưu tiên:" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="cbFilterPriority" SelectedIndex="0" Height="28" VerticalContentAlignment="Center">
+                                    <ComboBoxItem Content="Tất cả"/>
+                                    <ComboBoxItem Content="CRITICAL"/>
+                                    <ComboBoxItem Content="HIGH"/>
+                                    <ComboBoxItem Content="MEDIUM"/>
+                                    <ComboBoxItem Content="LOW"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Search TextBox -->
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Tìm kiếm nhanh (ID, Bộ môn, Tên phần tử, Kích thước, Tầng):" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                                <TextBox x:Name="txtSearch" Height="28"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- KPI Summary Badges Card -->
+                <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Total Clashes Card -->
+                    <Border Grid.Column="0" Background="#252538" CornerRadius="6" BorderBrush="#383A4C" BorderThickness="1" Padding="12,8">
+                        <StackPanel>
+                            <TextBlock Text="TỔNG VA CHẠM" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                            <TextBlock x:Name="txtTotalCount" Text="0" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Critical Card -->
+                    <Border Grid.Column="2" Background="#2E181D" CornerRadius="6" BorderBrush="#EF4444" BorderThickness="1" Padding="12,8">
+                        <StackPanel>
+                            <TextBlock Text="NGHIÊM TRỌNG (CRIT)" FontSize="10.5" FontWeight="SemiBold" Foreground="#FCA5A5"/>
+                            <TextBlock x:Name="txtCritCount" Text="0" FontSize="20" FontWeight="Bold" Foreground="#EF4444" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- High Card -->
+                    <Border Grid.Column="4" Background="#2E2416" CornerRadius="6" BorderBrush="#F59E0B" BorderThickness="1" Padding="12,8">
+                        <StackPanel>
+                            <TextBlock Text="ƯU TIÊN CAO (HIGH)" FontSize="10.5" FontWeight="SemiBold" Foreground="#FDE68A"/>
+                            <TextBlock x:Name="txtHighCount" Text="0" FontSize="20" FontWeight="Bold" Foreground="#F59E0B" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Medium & Low Card -->
+                    <Border Grid.Column="6" Background="#162738" CornerRadius="6" BorderBrush="#38BDF8" BorderThickness="1" Padding="12,8">
+                        <StackPanel>
+                            <TextBlock Text="TRUNG BÌNH &amp; THẤP" FontSize="10.5" FontWeight="SemiBold" Foreground="#BAE6FD"/>
+                            <TextBlock x:Name="txtMedLowCount" Text="0" FontSize="20" FontWeight="Bold" Foreground="#38BDF8" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Clashes DataGrid Card -->
+                <Border Grid.Row="2" Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="1">
+                    <DataGrid x:Name="dgClashes"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              SelectionUnit="FullRow"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#2B2D3C"
+                              HeadersVisibility="Column"
+                              Background="Transparent"
+                              RowBackground="#1E1E2E"
+                              AlternatingRowBackground="#242438"
+                              BorderThickness="0"
+                              Foreground="#F1F5F9"
+                              FontSize="12">
+                        <DataGrid.Columns>
+                            <!-- 1. STT / ID -->
+                            <DataGridTextColumn Header="STT/ID" Width="68" Binding="{Binding clash_id}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="Foreground" Value="#CBD5E1"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+
+                            <!-- 2. Priority Badge -->
+                            <DataGridTemplateColumn Header="Mức độ" Width="95">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{Binding priority_bg}"
+                                                BorderBrush="{Binding priority_border}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="6,2"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding priority}"
+                                                       Foreground="{Binding priority_fg}"
+                                                       FontWeight="Bold"
+                                                       FontSize="10.5"
+                                                       HorizontalAlignment="Center"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 3. Element A -->
+                            <DataGridTemplateColumn Header="Phần tử A" Width="200">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding elem_a_desc}"
+                                                   Foreground="#F1F5F9"
+                                                   ToolTip="{Binding elem_a_desc}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="4,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 4. Element B -->
+                            <DataGridTemplateColumn Header="Phần tử B" Width="200">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding elem_b_desc}"
+                                                   Foreground="#F1F5F9"
+                                                   ToolTip="{Binding elem_b_desc}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="4,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 5. Level -->
+                            <DataGridTextColumn Header="Tầng" Width="90" Binding="{Binding elem_a_level}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="#94A3B8"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+
+                            <!-- 6. Recommendation -->
+                            <DataGridTemplateColumn Header="Đề xuất xử lý / Hành động" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding recommendation}"
+                                                   Foreground="#38BDF8"
+                                                   FontWeight="SemiBold"
+                                                   ToolTip="{Binding recommendation}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="4,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </Grid>
+
+            <!-- 3. Footer Action Buttons & Status -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Status Indicator -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Border Width="8" Height="8" CornerRadius="4" Background="#10B981" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="txtStatus" Text="Sẵn sàng quét va chạm MEP." FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <!-- Action Buttons -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="btnScan" Style="{StaticResource PrimaryButtonStyle}" Content=" Quét va chạm " Margin="0,0,8,0"/>
+                        <Button x:Name="btnZoom" Style="{StaticResource SecondaryButtonStyle}" Content=" Xem vị trí (Zoom) " Margin="0,0,8,0"/>
+                        <Button x:Name="btnSectionBox" Style="{StaticResource AccentButtonStyle}" Content=" Hộp cắt 3D (Box) " Margin="0,0,8,0"/>
+                        <Button x:Name="btnExport" Style="{StaticResource SecondaryButtonStyle}" Content=" Xuất báo cáo " Margin="0,0,8,0"/>
+                        <Button x:Name="btnCancel" Style="{StaticResource SecondaryButtonStyle}" Content=" Đóng (Esc) "/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

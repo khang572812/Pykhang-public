@@ -1,0 +1,7 @@
+title: Manage
+layout:
+  - QuickTakeoff
+  - DuctOrder
+  - DuctOrderDrawing
+  - MaterialRequest
+  - BatchExport

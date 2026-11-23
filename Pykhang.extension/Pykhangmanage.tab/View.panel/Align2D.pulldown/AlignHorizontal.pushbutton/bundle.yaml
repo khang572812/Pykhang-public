@@ -1,0 +1,8 @@
+title: "Dàn đều\nngang"
+tooltip: >-
+  Chọn từ 3 vật rồi bấm để chia đều tim theo chiều ngang của view, giữ hai vật ngoài cùng.
+  Chưa chọn đủ thì quét một khung; không cần Finish, bảng chọn hay vật mốc.
+  Hỗ trợ model, chữ, tag và viewport; Tag dùng điểm đầu Tag để không tính leader.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

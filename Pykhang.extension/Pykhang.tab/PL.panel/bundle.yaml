@@ -1,0 +1,11 @@
+title: "PLUMBING"
+tooltip: "Bộ công cụ tự động hóa cấp thoát nước và thông hơi (Plumbing Drainage & Venting)."
+author: "Pykhang"
+layout:
+  - col1
+  - ConnectBranch
+  - col3
+  - ---
+  - PipeAccessory
+  - PipeFromCad
+  - SprinklerFlex

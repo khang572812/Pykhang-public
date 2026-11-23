@@ -1,0 +1,10 @@
+﻿title: "Create Vent"
+tooltip: "Bộ công cụ tự động tạo nhánh thông hơi (Vent Branch)."
+author: "Pykhang"
+layout:
+  - 1Tee1Elbow90
+  - 1Tee2Elbow90
+  - 1Tee1Elbow90_1Elbow45
+  - 2Tee
+  - 2Tee1Elbow90
+  - 2Tee1Elbow45

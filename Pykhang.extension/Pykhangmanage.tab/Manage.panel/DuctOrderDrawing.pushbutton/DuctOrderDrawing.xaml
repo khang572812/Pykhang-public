@@ -1,0 +1,112 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang — Bản vẽ đặt hàng ống gió" Width="760" Height="700"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip"
+        MinWidth="680" MinHeight="620" FontFamily="Segoe UI"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent">
+  <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#CBD5E1"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="7,3"/>
+      <Setter Property="Margin" Value="0,3,0,7"/>
+      <Setter Property="Background" Value="#0F172A"/>
+      <Setter Property="Foreground" Value="#E2E8F0"/>
+      <Setter Property="BorderBrush" Value="#334155"/>
+      <Setter Property="CaretBrush" Value="#E2E8F0"/>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Margin" Value="0,3,0,7"/>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+      <Setter Property="Margin" Value="0,8,0,4"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Padding" Value="16,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="#334155"/>
+    </Style>
+  </Window.Resources>
+  <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="18,12">
+        <DockPanel>
+          <Button x:Name="btnClose" DockPanel.Dock="Right" Content="✕" Background="Transparent" Padding="8,2"/>
+          <StackPanel>
+            <TextBlock Text="PYKHANG  /  MANAGE" Foreground="#38BDF8" FontSize="10" FontWeight="Bold"/>
+            <TextBlock Text="Bản vẽ đặt hàng ống gió" Foreground="#F1F5F9" FontSize="18" FontWeight="SemiBold"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="22,16,22,12">
+          <TextBlock Text="Thông tin bản vẽ đặt hàng" Foreground="#38BDF8" FontSize="14" FontWeight="Bold" Margin="0,0,0,10"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="18"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Mã đơn đặt hàng"/>
+              <TextBox x:Name="txtOrderCode"/>
+              <TextBlock Text="Mặt bằng nguồn"/>
+              <ComboBox x:Name="cbSourcePlan"/>
+              <TextBlock Text="Khổ giấy"/>
+              <ComboBox x:Name="cbPaper"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Text="Tên tuyến / hạng mục"/>
+              <TextBox x:Name="txtRoute"/>
+              <TextBlock Text="Tỷ lệ in"/>
+              <ComboBox x:Name="cbScale"/>
+              <TextBlock Text="Title block"/>
+              <ComboBox x:Name="cbTitleBlock"/>
+            </StackPanel>
+          </Grid>
+
+          <Border x:Name="sequenceWarningPanel" Background="#172033" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,8,0,8">
+            <StackPanel>
+              <TextBlock Text="Thứ tự đánh số cần kiểm tra" Foreground="#FBBF24" FontWeight="Bold"/>
+              <TextBlock x:Name="sequenceWarning" Foreground="#FDE68A" Margin="0,5,0,0"/>
+              <CheckBox x:Name="chkConfirmTentative" Visibility="Collapsed"
+                        Content="Tôi đã xem cảnh báo và chấp nhận thứ tự số là tạm cho tuyến này."/>
+            </StackPanel>
+          </Border>
+
+          <StackPanel x:Name="eiSection" Margin="0,8,0,4">
+            <TextBlock Text="EI phụ kiện cần chốt" Foreground="#38BDF8" FontSize="14" FontWeight="Bold" Margin="0,0,0,5"/>
+            <TextBlock Text="Chọn EI riêng cho từng phụ kiện hoặc để chờ bổ sung; các lựa chọn nằm ngay trong bảng này." Foreground="#94A3B8" Margin="0,0,0,7"/>
+            <StackPanel x:Name="eiRowsPanel"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" Padding="18,12">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" VerticalAlignment="Center">
+            <TextBlock x:Name="txtError" Foreground="#FCA5A5"/>
+            <TextBlock Text="Hủy sẽ đóng bảng mà không tạo sheet hoặc thay đổi mô hình." Foreground="#64748B" FontSize="10" Margin="0,3,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="btnCancel" Content="Hủy" Margin="0,0,8,0"/>
+            <Button x:Name="btnAccept" Content="Tạo bản vẽ" Background="#2563EB" FontWeight="SemiBold"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

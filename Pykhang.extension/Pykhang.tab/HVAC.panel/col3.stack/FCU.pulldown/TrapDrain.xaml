@@ -1,0 +1,465 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Trap Drain"
+        Height="650" Width="450"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- Primary Action Button Style -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="12,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E40AF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="10,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark TextBox Style -->
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="CaretBrush" Value="#E2E8F0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- System brush overrides for ComboBox popups -->
+        <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#181825"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#2563EB"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFFFFF"/>
+
+        <!-- Dark ComboBox ToggleButton Template -->
+        <ControlTemplate x:Key="ComboBoxToggleButtonTemplate" TargetType="ToggleButton">
+            <Border x:Name="border"
+                    Background="#0F172A"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    SnapsToDevicePixels="True">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="26"/>
+                    </Grid.ColumnDefinitions>
+                    <Path x:Name="arrow"
+                          Grid.Column="1"
+                          Data="M 0 0 L 4 4 L 8 0 Z"
+                          Fill="#94A3B8"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="border" Property="BorderBrush" Value="#475569"/>
+                    <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                    <Setter TargetName="arrow" Property="Fill" Value="#F1F5F9"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="border" Property="BorderBrush" Value="#2563EB"/>
+                    <Setter TargetName="border" Property="Background" Value="#0F172A"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                    <Setter TargetName="border" Property="BorderBrush" Value="#334155"/>
+                    <Setter TargetName="arrow" Property="Fill" Value="#475569"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <!-- Complete Dark ComboBox Style -->
+        <Style x:Key="DarkComboBox" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Name="ToggleButton"
+                                          Template="{StaticResource ComboBoxToggleButtonTemplate}"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <ContentPresenter Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              TextElement.Foreground="#F1F5F9"
+                                              TextElement.FontSize="12"
+                                              Margin="8,3,28,3"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#F1F5F9"/>
+                                        <Setter Property="FontSize" Value="12"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                            <Popup Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Grid Name="DropDown"
+                                      SnapsToDevicePixels="True"
+                                      MinWidth="{TemplateBinding ActualWidth}"
+                                      MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <Border Name="DropDownBorder"
+                                            Background="#181825"
+                                            BorderThickness="1"
+                                            BorderBrush="#334155"
+                                            CornerRadius="4"
+                                            Margin="0,2,0,4">
+                                        <ScrollViewer SnapsToDevicePixels="True">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="DropDownBorder" Property="MinHeight" Value="50"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#64748B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ComboBox Item Styling -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#2563EB"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#1D4ED8"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#475569"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Section Label Style -->
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" CornerRadius="8" BorderBrush="#2B2D3C" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header Bar -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="TRAP DRAIN" Foreground="#F1F5F9" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Cụm bẫy nước ngưng dàn lạnh FCU / AHU chuẩn Pykhang" Foreground="#64748B" FontSize="10.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="btnClose" Grid.Column="1" Content="✕" Width="26" Height="26"
+                            Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                            FontSize="12" Cursor="Hand" VerticalAlignment="Top"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Nội dung chính -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="14,8,14,8">
+                <StackPanel>
+
+                    <!-- Khung mô phỏng sơ đồ bẫy nước ngưng (Vector Diagram) -->
+                    <Border Background="#0F172A" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Height="140" Margin="0,0,0,10" ClipToBounds="True">
+                        <Canvas x:Name="cvDiagram" Width="410" Height="140">
+                            <!-- Khối FCU -->
+                            <Border Canvas.Left="270" Canvas.Top="25" Width="120" Height="65"
+                                    Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="4">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="FCU / AHU" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Drain Port" Foreground="#64748B" FontSize="10" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Ống nối A -->
+                            <Line Canvas.Left="0" Canvas.Top="0" X1="270" Y1="65" X2="200" Y2="65" Stroke="#38BDF8" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <TextBlock Canvas.Left="230" Canvas.Top="45" Text="A" Foreground="#F59E0B" FontWeight="Bold" FontSize="12"/>
+
+                            <!-- Ống B -->
+                            <Line x:Name="lineB" Canvas.Left="0" Canvas.Top="0" X1="200" Y1="65" X2="200" Y2="25" Stroke="#38BDF8" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <TextBlock x:Name="lblB" Canvas.Left="208" Canvas.Top="40" Text="B" Foreground="#F59E0B" FontWeight="Bold" FontSize="12"/>
+
+                            <!-- Ống C -->
+                            <Line x:Name="lineC" Canvas.Left="0" Canvas.Top="0" X1="200" Y1="25" X2="120" Y2="25" Stroke="#38BDF8" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <TextBlock x:Name="lblC" Canvas.Left="155" Canvas.Top="8" Text="C" Foreground="#F59E0B" FontWeight="Bold" FontSize="12"/>
+
+                            <!-- Ống D -->
+                            <Line x:Name="lineD" Canvas.Left="0" Canvas.Top="0" X1="120" Y1="25" X2="120" Y2="75" Stroke="#38BDF8" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <TextBlock x:Name="lblD" Canvas.Left="100" Canvas.Top="45" Text="D" Foreground="#F59E0B" FontWeight="Bold" FontSize="12"/>
+
+                            <!-- Ống xả dốc ra -->
+                            <Line x:Name="lineOut" Canvas.Left="0" Canvas.Top="0" X1="120" Y1="75" X2="30" Y2="82" Stroke="#38BDF8" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <TextBlock Canvas.Left="45" Canvas.Top="85" Text="Diameter / Slope" Foreground="#94A3B8" FontSize="10.5"/>
+
+                            <!-- Nút bịt thông cặn Cleanout Cap (Type 2 & 3) -->
+                            <Line x:Name="lineCap" Canvas.Left="0" Canvas.Top="0" X1="200" Y1="105" X2="235" Y2="105" Stroke="#F59E0B" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                            <TextBlock x:Name="lblCap" Canvas.Left="205" Canvas.Top="110" Text="Cleanout Cap" Foreground="#F59E0B" FontSize="9.5" FontWeight="SemiBold" Visibility="Collapsed"/>
+                        </Canvas>
+                    </Border>
+
+                    <!-- Chọn kiểu bẫy (Trap Type) -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,8" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="CHỌN KIỂU BẪY NƯỚC NGƯNG (TRAP TYPE)" Style="{StaticResource SectionTitle}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <RadioButton x:Name="rbType1" Content="Kiểu 1 (Inverted U)" GroupName="TrapType"
+                                             Foreground="#CBD5E1" FontSize="12" IsChecked="True" Margin="0,0,14,0" Cursor="Hand"/>
+                                <RadioButton x:Name="rbType2" Content="Kiểu 2 (P-Trap Xả Sau)" GroupName="TrapType"
+                                             Foreground="#CBD5E1" FontSize="12" Margin="0,0,14,0" Cursor="Hand"/>
+                                <RadioButton x:Name="rbType3" Content="Kiểu 3 (P-Trap Xả Trước)" GroupName="TrapType"
+                                             Foreground="#CBD5E1" FontSize="12" Cursor="Hand"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 1: Cài đặt thông số ống -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="CÀI ĐẶT ĐƯỜNG ỐNG (PIPE SETTING)" Style="{StaticResource SectionTitle}"/>
+
+                            <!-- Pipe Type -->
+                            <Grid Margin="0,2,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Loại ống (Pipe Type):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="cbbPipeType" Grid.Column="1" Style="{StaticResource DarkComboBox}"/>
+                            </Grid>
+
+                            <!-- Pipe System -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Hệ thống (System):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="cbbPipeSystem" Grid.Column="1" Style="{StaticResource DarkComboBox}"/>
+                            </Grid>
+
+                            <!-- Diameter & Slope -->
+                            <Grid Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Diameter -->
+                                <Grid Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="65"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Đường kính (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtDiameter" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="27" HorizontalContentAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Slope -->
+                                <Grid Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="55"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Độ dốc (%):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtSlope" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="1" HorizontalContentAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 2: Kích thước các đoạn bẫy (Length Setting) -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10">
+                        <StackPanel>
+                            <TextBlock Text="KÍCH THƯỚC CÁC ĐOẠN (LENGTH SETTING)" Style="{StaticResource SectionTitle}"/>
+
+                            <Grid Margin="0,2,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Length A -->
+                                <Grid Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Length A (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtLengthA" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="150" HorizontalContentAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Length C -->
+                                <Grid Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Length C (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtLengthC" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="150" HorizontalContentAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+
+                            <Grid Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Length B -->
+                                <Grid Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Length B (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtLengthB" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="200" HorizontalContentAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Length D -->
+                                <Grid Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Length D (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtLengthD" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26" Text="200" HorizontalContentAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 3. Footer Bar -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="Hủy (Esc)"/>
+                    <Button x:Name="btnRun" Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="Vẽ bẫy (Enter)"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

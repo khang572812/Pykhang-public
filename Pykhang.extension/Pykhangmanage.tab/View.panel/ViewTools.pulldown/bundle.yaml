@@ -1,0 +1,8 @@
+title: "View / Sheet"
+tooltip: Cắt vùng nhìn, nhân bản View/Sheet, tạo 3D và đổi màu/nét đối tượng của Pykhang.
+layout:
+  - CropView
+  - DuplicateSheet
+  - DuplicateView
+  - Create3DView
+  - OverrideGraphic

@@ -1,0 +1,237 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang - Xuất phiếu yêu cầu cung cấp vật tư" Width="680" Height="700"
+        MinWidth="600" MinHeight="550" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" FontFamily="Segoe UI" FontSize="12"
+        Foreground="#F1F5F9" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#475569"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="#1E293B"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Success" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="#059669"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#111827"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Height" Value="28"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#111827"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="0,2,0,4"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,10,0,4"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="46"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header Bar -->
+            <Border x:Name="HeaderBar" Background="#181825" CornerRadius="6,6,0,0">
+                <Grid Margin="14,0,6,0">
+                    <TextBlock Text="PYKHANG · Xuất phiếu yêu cầu cung cấp vật tư" FontWeight="SemiBold" FontSize="14.5" Margin="0,0,40,0" Foreground="#38BDF8"/>
+                    <Button x:Name="btnClose" Content="×" Width="34" Height="30" Padding="0" HorizontalAlignment="Right" FontSize="20" IsCancel="True"/>
+                </Grid>
+            </Border>
+
+            <!-- Body Area -->
+            <Grid Grid.Row="1" Margin="16,4,16,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,8,0">
+                        <!-- 1. System & Template Selection -->
+                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,4,0,8">
+                            <StackPanel>
+                                <TextBlock Text="1. CHỌN BIỂU MẪU &amp; HỆ THỐNG" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Biểu mẫu Excel chuẩn của dự án:" Style="{DynamicResource Hint}"/>
+                                <ComboBox x:Name="cbSystemTemplate"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 2. Scope Selection -->
+                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="2. PHẠM VI BÓC TÁCH MÔ HÌNH" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="cbScope"/>
+
+                                <StackPanel x:Name="pnlLevels" Margin="0,4,0,0">
+                                    <TextBlock Text="Chọn các tầng cần lấy vật tư:" Style="{DynamicResource Hint}"/>
+                                    <ListBox x:Name="lstLevels" Height="90" SelectionMode="Multiple" Background="#111827" Foreground="#F1F5F9" BorderBrush="#334155" Margin="0,2,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="btnAllLevels" Content="Tất cả các tầng" Padding="8,4" Height="26" FontSize="11"/>
+                                        <Button x:Name="btnClearLevels" Content="Bỏ chọn" Padding="8,4" Height="26" FontSize="11"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel x:Name="pnlScopeBox" Visibility="Collapsed" Margin="0,4,0,0">
+                                    <TextBlock Text="Chọn Scope Box giới hạn:" Style="{DynamicResource Hint}"/>
+                                    <ComboBox x:Name="cbScopeBox"/>
+                                </StackPanel>
+
+                                <TextBlock x:Name="txtSelectionInfo" Text="" Style="{DynamicResource Hint}" Margin="0,4,0,0" Foreground="#FBBF24"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 3. System Filter / Keywords -->
+                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="3. BỘ LỌC HỆ THỐNG (SYSTEM FILTER)" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="180"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Chế độ lọc:" Style="{DynamicResource Hint}"/>
+                                        <ComboBox x:Name="cbSystemMode"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Từ khóa tên / loại hệ (ngăn cách bằng dấu phẩy):" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtKeywords"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 4. Header Metadata -->
+                        <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="4. THÔNG TIN PHIẾU YÊU CẦU (HEADER PHIẾU)" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Row 0: Số phiếu & Hợp đồng -->
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,2,0,4">
+                                        <TextBlock Text="Số phiếu yêu cầu:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtReqNo" Text="REQ-01"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,2,0,4">
+                                        <TextBlock Text="Hợp đồng:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtContract" Text="HĐ31/ME24"/>
+                                    </StackPanel>
+
+                                    <!-- Row 1: Công trình & Hạng mục -->
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,2,0,4">
+                                        <TextBlock Text="Công trình / Dự án:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtProjectName"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,2,0,4">
+                                        <TextBlock Text="Hạng mục:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtPackage" Text="Cơ điện"/>
+                                    </StackPanel>
+
+                                    <!-- Row 2: Mã hệ thống & Lead time -->
+                                    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,2,0,4">
+                                        <TextBlock Text="Mã hệ thống (Ký hiệu):" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtSystemCode" Text="CHW"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,2,0,4">
+                                        <TextBlock Text="Tiến độ (Lead Time):" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtLeadTime" Text="15 ngày"/>
+                                    </StackPanel>
+
+                                    <!-- Row 3: SM & PM -->
+                                    <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,2,0,4">
+                                        <TextBlock Text="SM (Chỉ huy trưởng):" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtSM"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,2,0,4">
+                                        <TextBlock Text="PM (Giám đốc dự án):" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtPM"/>
+                                    </StackPanel>
+
+                                    <!-- Row 4: Ngày yêu cầu & Ngày giao -->
+                                    <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,2,0,4">
+                                        <TextBlock Text="Ngày yêu cầu:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtReqDate"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,2,0,4">
+                                        <TextBlock Text="Ngày giao hàng:" Style="{DynamicResource Hint}"/>
+                                        <TextBox x:Name="txtDeliveryDate"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Bottom Action Buttons -->
+                <Border Grid.Row="1" BorderBrush="#313346" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,4,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock x:Name="txtConfigStatus" TextWrapping="Wrap" MaxWidth="390" FontSize="11" Foreground="#F59E0B"/>
+                            <TextBlock Text="Sheet 'Data_Revit' sẽ lưu toàn bộ dữ liệu nguồn mô hình." FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="Sheet phiếu yêu cầu tự động điền bằng công thức Excel." FontSize="11" Foreground="#38BDF8"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="btnExport" Content="📤 Xuất phiếu yêu cầu (.xlsx)" Style="{StaticResource Success}" MinWidth="190" Height="34"/>
+                            <Button x:Name="btnCancel" Content="Đóng" MinWidth="80" Height="34" IsCancel="True"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,234 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Split Duct"
+        Height="720" Width="560"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="10,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small Action Button Style -->
+        <Style x:Key="SmallButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="8,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#334155"/>
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Section Label Style -->
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" CornerRadius="8" BorderBrush="#2B2D3C" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header Bar -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="SPLIT DUCT" Foreground="#F1F5F9" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Chia đốt ống gió tự động theo quy chuẩn Pykhang" Foreground="#64748B" FontSize="10.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="btnClose" Grid.Column="1" Content="✕" Width="26" Height="26"
+                            Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                            FontSize="12" Cursor="Hand" VerticalAlignment="Top"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Nội dung thiết lập -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="14,8,14,8">
+                <StackPanel>
+
+                    <!-- Card 1: Phạm vi chọn -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="PHẠM VI CHỌN (SELECT OPTION)" Style="{StaticResource SectionTitle}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <RadioButton x:Name="rbManual" Content="Quét chọn thủ công" GroupName="Scope"
+                                             Foreground="#CBD5E1" FontSize="12" IsChecked="True" Margin="0,0,20,0" Cursor="Hand"/>
+                                <RadioButton x:Name="rbCurrentView" Content="Toàn bộ View hiện hành" GroupName="Scope"
+                                             Foreground="#CBD5E1" FontSize="12" Cursor="Hand"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 2: Phương thức chia đốt -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="PHƯƠNG THỨC CHIA ĐỐT (SPLIT OPTION)" Style="{StaticResource SectionTitle}"/>
+                            <RadioButton x:Name="rbMethodMatrix" Content="Theo MepConfig → Ống gió → Gia công" GroupName="Method"
+                                         Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" Cursor="Hand"/>
+                            <TextBlock Text="Ưu tiên ma trận hai đầu đã bật trong dự án: L mặt nối–mặt nối, Family mối nối và giới hạn từng đốt. Nếu chưa bật, dùng bảng chiều dài cũ. W là max(W,H)."
+                                       Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="20,0,0,8"/>
+                            
+                            <StackPanel Orientation="Horizontal" Margin="20,0,0,8">
+                                <TextBlock Text="EI khi Duct Type còn gộp nhiều cấp:" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="cbFabrication" Width="140" Margin="8,0,0,0" SelectedIndex="0">
+                                    <ComboBoxItem Content="Ống gió thường"/><ComboBoxItem Content="EI30"/>
+                                    <ComboBoxItem Content="EI45"/><ComboBoxItem Content="EI60"/>
+                                    <ComboBoxItem Content="EI90"/><ComboBoxItem Content="EI120"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <!-- Option 1: Manual Distance -->
+                            <RadioButton x:Name="rbMethodManual" Content="Khoảng cách cố định (Manual)" GroupName="Method"
+                                         Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold" IsChecked="True" Cursor="Hand"/>
+                            <Grid x:Name="gridManualDist" Margin="20,6,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="110"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Chiều dài đốt (mm):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox x:Name="txtManualDist" Grid.Column="1" Style="{DynamicResource DarkTextBox}"
+                                         Height="26" Text="1180" HorizontalAlignment="Right" Width="105"/>
+                            </Grid>
+
+                            <!-- Option 2: Auto Rules -->
+                            <RadioButton x:Name="rbMethodAuto" Content="Bảng riêng của công cụ (cấu hình cũ)" GroupName="Method"
+                                         Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0" Cursor="Hand"/>
+
+                            <!-- Container Auto Rules -->
+                            <StackPanel x:Name="pnlAutoRules" Margin="20,6,0,0">
+                                <TextBlock Text="Bảng quy cách đốt theo cạnh lớn nhất của ống gió:" Foreground="#64748B" FontSize="11" Margin="0,0,0,6"/>
+
+                                <!-- Header bảng -->
+                                <Border Background="#1E293B" CornerRadius="4,4,0,0" Padding="8,5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="&gt; (mm)" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Column="1" Text="≤ (mm)" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Column="2" Text="Đốt (mm)" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Column="3" Text="" Foreground="#94A3B8" FontSize="11"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Danh sách hàng quy tắc -->
+                                <Border Background="#0F172A" BorderBrush="#2B2D3C" BorderThickness="1,0,1,1" CornerRadius="0,0,4,4" Padding="4,4">
+                                    <StackPanel x:Name="spRulesList"/>
+                                </Border>
+
+                                <!-- Nút thao tác thêm/reset hàng -->
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="btnAddRule" Content="+ Thêm dòng" Style="{StaticResource SmallButtonStyle}" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnResetRules" Content="Mặc định" Style="{StaticResource SmallButtonStyle}"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 3: Tùy chọn nâng cao -->
+                    <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10">
+                        <StackPanel>
+                            <TextBlock Text="TÙY CHỌN BỔ SUNG" Style="{StaticResource SectionTitle}"/>
+                            <CheckBox x:Name="chkKeepCoupling" Content="Chèn Union theo Routing Preferences của Duct Type"
+                                      Foreground="#CBD5E1" FontSize="12" IsChecked="True" Cursor="Hand"
+                                      ToolTip="Không đổi Duct Type theo tên nẹp trong ma trận. Thiếu Union phù hợp: hoàn tác riêng ống lỗi. Bỏ chọn: nối connector trực tiếp."/>
+                            <CheckBox x:Name="chkSkipShortEnd" Content="Bỏ qua nếu đoạn thừa cuối &lt; 100mm"
+                                      Visibility="Collapsed" Foreground="#CBD5E1" FontSize="12" IsChecked="True" Margin="0,6,0,0" Cursor="Hand"
+                                      ToolTip="Không cắt vết cuối cùng nếu đoạn ống thừa còn lại quá ngắn, tránh sinh mảnh vụn trong mô hình."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="Đốt min khi nhập riêng (mm):" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                <TextBox x:Name="txtMinRemainder" Width="90" Margin="8,0,0,0" Style="{DynamicResource DarkTextBox}"/>
+                            </StackPanel>
+                            <CheckBox x:Name="chkEqual" Content="Chia đều các đốt (không vượt L chuẩn)" Foreground="#CBD5E1" Margin="0,8,0,0"/>
+                            <CheckBox x:Name="chkStock" Content="Ưu tiên đốt đủ khổ tôn, gom đoạn bù và né chân Tap" IsChecked="True" Foreground="#38BDF8" Margin="0,8,0,0"/>
+                            <CheckBox x:Name="chkReverse" Content="Đảo chiều chia / đưa đốt dư về đầu còn lại" Foreground="#CBD5E1" Margin="0,8,0,0"/>
+                            <TextBlock Text="Chế độ đủ khổ không chia đều: giữ nhiều đốt đúng chiều dài khổ nhất, gom phần bù. Né toàn bộ chân Tap; chỉ cho phép cắt qua chân dài hơn khổ, vẫn tránh cổng nối nhánh. Type đã gán trong MEP Config quyết định ống thường/EI; ống EI giữ đúng loại bích. Đảo chiều để đổi phía gom đoạn bù. Xem trước rồi mới áp dụng."
+                                       TextWrapping="Wrap" Foreground="#94A3B8" FontSize="11" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 3. Footer Bar -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="Hủy (Esc)"/>
+                    <Button x:Name="btnRun" Grid.Column="2" Style="{DynamicResource PrimaryButtonStyle}" Content="Xem trước (Enter)"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

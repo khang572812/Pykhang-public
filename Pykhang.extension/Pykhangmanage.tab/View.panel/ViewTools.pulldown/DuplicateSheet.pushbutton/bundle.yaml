@@ -1,0 +1,5 @@
+title: "Nhân bản\nSheet"
+tooltip: "Tích chọn Sheet, chọn kiểu nhân bản và số bản sao. Tên/số tự tránh trùng; mở Sheet mới sau khi tạo."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

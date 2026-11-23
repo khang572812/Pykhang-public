@@ -1,0 +1,6 @@
+title: "Bóc nhanh\nkhối lượng"
+tooltip: >-
+  Thống kê MEP theo Hệ, Tầng, Loại, Size/Family/Type.
+  Lọc theo tầng, vùng chọn hoặc Scope Box; tính chiều dài, diện tích tôn,
+  cách nhiệt và xuất Excel 5 sheet. Chỉ đọc model hiện tại, không gồm Revit Link.
+author: Pykhang

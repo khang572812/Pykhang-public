@@ -1,0 +1,100 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remove Split"
+        Height="290" Width="380"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- PrimaryButtonStyle: shared, from lib/pk_styles.xaml (pk_styles.apply in script.py) -->
+
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="5" Padding="10,0" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="#475569"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="#1E293B"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" CornerRadius="8" BorderBrush="#2B2D3C" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header Bar -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="REMOVE SPLIT" Foreground="#F1F5F9" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Gộp ống gió nối qua Union; bỏ qua trường hợp không an toàn" Foreground="#64748B" FontSize="10.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="btnClose" Grid.Column="1" Content="✕" Width="26" Height="26"
+                            Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                            FontSize="12" Cursor="Hand" VerticalAlignment="Top"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Nội dung -->
+            <StackPanel Grid.Row="1" Margin="14,12,14,12">
+                <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="PHẠM VI THỰC HIỆN (SCOPE)" Style="{StaticResource SectionTitle}"/>
+
+                        <StackPanel Margin="0,4,0,0">
+                            <RadioButton x:Name="rbManual" Content="Quét chọn thủ công (Manual Pick)" GroupName="RemoveScope"
+                                         Foreground="#CBD5E1" FontSize="12" IsChecked="True" Margin="0,0,0,8" Cursor="Hand"/>
+                            <RadioButton x:Name="rbCurrentView" Content="Toàn bộ View hiện hành (Current View)" GroupName="RemoveScope"
+                                         Foreground="#CBD5E1" FontSize="12" Margin="0,0,0,10" Cursor="Hand"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 3. Footer Bar -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="Hủy (Esc)"/>
+                    <Button x:Name="btnRun" Grid.Column="2" Style="{DynamicResource PrimaryButtonStyle}" Content="Gộp ống (Enter)"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

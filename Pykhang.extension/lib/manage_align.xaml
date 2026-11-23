@@ -1,0 +1,52 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Căn lề" Width="550" Height="545" MinWidth="480" MinHeight="490"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" FontFamily="Segoe UI" FontSize="12"
+        Foreground="#F1F5F9" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F1F5F9"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#334155"/><Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="4"/><Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="frame" Property="Background" Value="#475569"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="frame" Property="Opacity" Value="0.5"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </Window.Resources>
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border x:Name="HeaderBar" Background="#181825" CornerRadius="6,6,0,0">
+                <Grid Margin="16,0,6,0">
+                    <TextBlock Text="PYKHANG · Căn lề" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="btnClose" Content="×" Width="32" Height="30" Padding="0" FontSize="20" HorizontalAlignment="Right"/>
+                </Grid>
+            </Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="16,12,16,0">
+                <StackPanel>
+                    <TextBlock Text="Chọn kiểu căn → bấm vật mốc → bấm từng vật cần căn." Foreground="#94A3B8" Margin="0,0,0,14"/>
+                    <TextBlock Text="THEO MÉP" Foreground="#38BDF8" FontWeight="SemiBold"/>
+                    <UniformGrid x:Name="pnlEdges" Columns="4" Margin="-4,6,-4,12"/>
+                    <TextBlock Text="THEO TIM / ĐIỂM ĐẶT" Foreground="#38BDF8" FontWeight="SemiBold"/>
+                    <UniformGrid x:Name="pnlCenters" Columns="4" Margin="-4,6,-4,12"/>
+                    <Border Background="#111827" CornerRadius="5" Padding="12">
+                        <TextBlock Foreground="#94A3B8" FontSize="11" LineHeight="17"
+                                   Text="Vật mốc đứng yên. Thiết bị, ống, tag, chữ, nét chi tiết và viewport có thể căn theo trục view.&#10;Giữa: tim khung bao. Gốc: điểm đặt Family / tim đoạn ống.&#10;Đã chọn sẵn từ 2 vật: bấm một vật trong nhóm làm mốc để căn cả nhóm.&#10;Esc khi chọn vật cần căn: đổi mốc. Esc khi chọn mốc: về bảng chọn.&#10;Đối tượng trong file link, bị ghim hoặc không thể dịch sẽ được báo bỏ qua."/>
+                    </Border>
+                    <TextBlock x:Name="txtStatus" Foreground="#38BDF8" Margin="0,10,0,8"/>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="12,8">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="btnDone" Content="Đóng" MinWidth="80"/>
+                    <Button x:Name="btnPick" Content="Chọn vật mốc" Background="#2563EB" MinWidth="130"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

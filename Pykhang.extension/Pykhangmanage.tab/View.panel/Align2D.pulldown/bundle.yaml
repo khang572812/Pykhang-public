@@ -1,0 +1,12 @@
+title: Căn lề
+tooltip: Căn mép, tim hoặc điểm đặt theo vật mốc đứng yên; hỗ trợ thiết bị, ống và đối tượng 2D. Hai lệnh Dàn đều chia đều tim theo trục view, giữ hai vật ngoài cùng.
+layout:
+  - AlignElements
+  - AlignTop
+  - AlignBottom
+  - AlignLeft
+  - AlignRight
+  - AlignMiddle
+  - AlignCenter
+  - AlignHorizontal
+  - AlignVertical

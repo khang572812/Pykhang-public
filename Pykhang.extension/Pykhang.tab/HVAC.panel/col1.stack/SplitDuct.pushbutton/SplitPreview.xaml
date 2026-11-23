@@ -1,0 +1,46 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang — Xem trước phân đốt" Width="1120" Height="560"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" FontFamily="Segoe UI" ResizeMode="NoResize">
+    <Border Background="#1E1E2D" CornerRadius="7" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="44"/></Grid.RowDefinitions>
+            <Border x:Name="HeaderBar" Background="#181825" CornerRadius="6" Padding="10">
+                <DockPanel><Button x:Name="btnClose" Content="×" DockPanel.Dock="Right" Width="28"/>
+                    <TextBlock Text="PYKHANG · XEM TRƯỚC PHÂN ĐỐT" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center"/></DockPanel>
+            </Border>
+            <TextBlock x:Name="txtSummary" Grid.Row="1" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,10"/>
+            <DataGrid x:Name="dgPreview" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      Background="#252538" Foreground="#E2E8F0" RowBackground="#252538" AlternatingRowBackground="#1E1E2D" MinRowHeight="30" HeadersVisibility="Column">
+                <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#181825"/><Setter Property="Foreground" Value="#38BDF8"/><Setter Property="Padding" Value="5"/></Style></DataGrid.ColumnHeaderStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="ElementId" Binding="{Binding Id}" Width="76"/>
+                    <DataGridTextColumn Header="Cỡ tra (mm)" Binding="{Binding Size}" Width="80"/>
+                    <DataGridTextColumn Header="L ống (mm)" Binding="{Binding Total}" Width="85"/>
+                    <DataGridTextColumn Header="L chuẩn / min" Binding="{Binding Rule}" Width="100"/>
+                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="155"/>
+                    <DataGridTextColumn Header="Hai đầu / Family / tôn" Binding="{Binding Joint}" Width="180">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Chiều dài từng đốt (mm)" Binding="{Binding Segments}" Width="240">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="ToolTip" Value="{Binding Segments}"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Kết quả / lý do bỏ qua" Binding="{Binding Status}" Width="280">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Chân Tap / vùng tránh cắt" Binding="{Binding Tap}" Width="290">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock Grid.Row="3" Text="Đủ khổ: L mặt–mặt theo từng cặp bích, không dàn đều. Tap dài hơn khổ: ghi chia gia công ảo, giữ host liền, thêm dấu cam tại tâm mối nối dự kiến; khoảng Union trong phương án chưa có fitting vật lý. Các host khác chia vật lý. Sai hậu kiểm thì hoàn tác cả host."
+                       Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,8"/>
+            <Grid Grid.Row="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Button x:Name="btnCancel" Content="Hủy" Background="#334155" Foreground="White" IsCancel="True"/>
+                <Button x:Name="btnApply" Grid.Column="2" Content="Áp dụng các ống hợp lệ" Background="#2563EB" Foreground="White"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

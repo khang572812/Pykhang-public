@@ -1,0 +1,6 @@
+title: "FAN"
+tooltip: "Chọn lệnh tạo Canvas tròn hai đầu hoặc đặt Fan lên ống gió."
+author: "Pykhang"
+layout:
+  - CanvasBothEnds
+  - PlaceFanOnDuct
