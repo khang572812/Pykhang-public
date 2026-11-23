@@ -1,0 +1,9 @@
+title: "Xuất\nCAD/PDF"
+tooltip: >-
+  Xuất Sheet/View sang DWG hoặc PDF. Chọn màu link CAD/Revit, giữ màu và nét,
+  phá block có chọn lọc, ghép model/layout hoặc xuất từng file.
+  PDF rời hoặc gộp theo thứ tự đã chọn. Tạo tên mới khi file đã tồn tại.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025
+max_revit_version: 2025

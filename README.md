@@ -9,7 +9,7 @@ Add-in pyRevit cho Revit MEP (HVAC, cấp thoát nước, PCCC, giá đỡ, bóc
 ## Cài đặt
 Cách 1 — bằng pyRevit CLI (tự cập nhật được):
 ```
-pyrevit extend ui Pykhang https://github.com/<tai-khoan>/<repo>.git
+pyrevit extend ui Pykhang https://github.com/khang572812/Pykhang-public.git
 ```
 Khi có bản mới: `pyrevit extensions update Pykhang` rồi Reload pyRevit.
 
