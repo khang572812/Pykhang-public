@@ -21,9 +21,6 @@ installed AutoCAD Core Console audit follow the recovered implementation.
 
 Export reports identify missing image/xref/frame data and processing errors.
 The `PYKHANG-anh` folder must accompany DWGs containing copied raster images.
-Original source hashes, recovery evidence, and native test results live in
-Historical CAD/PDF evidence is in the backup listed in
-`docs/pykhang/PROJECT_CONTEXT.md`.
 
 The core is loaded from bytes and cached by its SHA256, so rebuilding does not lock
 the deployed DLL. All selection and Revit export calls stay on the Revit API thread.
