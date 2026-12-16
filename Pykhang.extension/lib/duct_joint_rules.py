@@ -20,8 +20,7 @@ def code(value):
 
 
 def defaults():
-    return dict(enabled=False, minimum_mm=100, symmetric=False,
-                pair_rules=[], mappings=[])
+    return dict(minimum_mm=100, pair_rules=[], mappings=[])
 
 
 def validate(raw):
@@ -34,16 +33,12 @@ def validate(raw):
     for key in ('pair_rules', 'mappings'):
         if not isinstance(raw.get(key, []), list) or any(not isinstance(r, dict) for r in raw.get(key, [])):
             raise ValueError('Bảng {} cần là danh sách các dòng hợp lệ.'.format(key))
-    pairs, seen = [], set()
+    pairs, seen = [], {}
     for row in raw.get('pair_rules', []):
         row = copy.deepcopy(row)
         a, b = code(row.get('a')), code(row.get('b'))
         if not a or not b:
             raise ValueError('Mỗi dòng chiều dài cần đủ đầu A và đầu B.')
-        key = tuple(sorted((a, b))) if raw.get('symmetric') else (a, b)
-        if key in seen:
-            raise ValueError('Trùng quy tắc {}–{}.'.format(a, b))
-        seen.add(key)
         low = row.get('min_mm')
         inherited = low is None or str(low).strip() == ''
         low = result['minimum_mm'] if inherited else number(low, 'L min')
@@ -51,6 +46,13 @@ def validate(raw):
         if low <= 0 or high < low:
             raise ValueError('Cần 0 < L min ≤ L max cho {}–{}.'.format(a, b))
         row.update(a=a, b=b, min_mm=None if inherited else low, max_mm=high)
+        # A face-to-face length does not depend on direction: A–B and B–A are one rule.
+        key = tuple(sorted((a, b)))
+        if key in seen:
+            if seen[key] == (row['min_mm'], high):
+                continue
+            raise ValueError('Trùng quy tắc {}–{} và {}–{} với L khác nhau.'.format(a, b, b, a))
+        seen[key] = (row['min_mm'], high)
         pairs.append(row)
     mappings, seen = [], set()
     for row in raw.get('mappings', []):
@@ -75,8 +77,11 @@ def validate(raw):
         else:
             row['dimension_mm'] = None
         mappings.append(row)
-    result.update(pair_rules=pairs, mappings=mappings, enabled=bool(raw.get('enabled')),
-                  symmetric=bool(raw.get('symmetric')))
+    # The matrix is always used for rectangular ducts and always symmetric; older
+    # payloads may still carry these flags.
+    result.pop('enabled', None)
+    result.pop('symmetric', None)
+    result.update(pair_rules=pairs, mappings=mappings)
     return result
 
 
@@ -89,7 +94,7 @@ def revision(specs, config):
 def limit(config, a, b):
     a, b = code(a), code(b)
     for row in config['pair_rules']:
-        if (row['a'], row['b']) == (a, b) or (config.get('symmetric') and (row['a'], row['b']) == (b, a)):
+        if (row['a'], row['b']) in ((a, b), (b, a)):
             result = copy.deepcopy(row)
             result.update(a=a,b=b)
             if result.get('min_mm') is None:
@@ -98,9 +103,12 @@ def limit(config, a, b):
     raise ValueError('Thiếu chiều dài cho {}–{}; bổ sung trong MepConfig.'.format(a, b))
 
 
-def specification(specs, size_mm, kind='ordinary', ei=''):
+def specification(specs, size_mm, kind='ordinary', ei='', group=None):
+    """The one band row for a size; ``group`` (spec group id) limits the rows to that group."""
     matches = []
     for row in specs.get(kind, []):
+        if group is not None and row.get('group') != group:
+            continue
         if kind == 'fire' and ei not in [s.strip().upper() for s in row.get('ei_label', '').split(',')]:
             continue
         ok = True
@@ -115,7 +123,12 @@ def specification(specs, size_mm, kind='ordinary', ei=''):
         if ok:
             matches.append(row)
     if len(matches) != 1:
-        raise ValueError('W={:.2f}, {} {} khớp {} dòng quy cách; cần đúng một.'.format(size_mm, kind, ei, len(matches)))
+        where = ''
+        if group is not None:
+            import duct_spec_groups
+            where = ' nhóm "{}"'.format(duct_spec_groups.label(specs, group))
+        raise ValueError('W={:.2f}, {} {}{} khớp {} dòng quy cách; cần đúng một.'.format(
+            size_mm, kind, ei, where, len(matches)))
     row = copy.deepcopy(matches[0])
     row['code'] = code(row.get('joint_type'))
     if not row['code']:

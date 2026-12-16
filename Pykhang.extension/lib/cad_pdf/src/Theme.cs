@@ -53,8 +53,8 @@ internal static class Theme
 
 	public static Border Inset(UIElement child, double corner = 10.0, Thickness? pad = null)
 	{
-		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
+
+
 		LinearGradientBrush linearGradientBrush = new LinearGradientBrush
 		{
 			StartPoint = new Point(0.0, 0.0),

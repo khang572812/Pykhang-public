@@ -20,7 +20,12 @@ def configured_rows(config):
     return rows
 
 
-def matches(filter_text, abbreviation, system_name):
+def matches(filter_text, abbreviation, system_name, system_type_name=""):
+    """A rule chosen for a System Type (MEP Setting picks the exact name) matches that type;
+    older free-text filters keep matching the abbreviation or a word of the system name."""
+    whole = text_type(filter_text or "").strip()
+    if whole and system_type_name and whole.lower() == text_type(system_type_name).strip().lower():
+        return True
     words = [word.strip() for word in re.split(r"[,;\n]+", text_type(filter_text or "")) if word.strip()]
     if not words:
         return True
@@ -32,7 +37,7 @@ def matches(filter_text, abbreviation, system_name):
     return False
 
 
-def resolve(rows, abbreviation, system_name, context=None):
+def resolve(rows, abbreviation, system_name, context=None, system_type_name=""):
     candidates = []
     for row in rows:
         # A fresh, completely empty editor row is an inactive draft.
@@ -44,18 +49,25 @@ def resolve(rows, abbreviation, system_name, context=None):
             if duct_type_rules.has_type(row) and not duct_type_rules.type_matches(
                     row, context['duct_type_unique_id'], context['duct_type_name']):
                 continue
-            if (context.get('joint') == 'TDC' and not context.get('ei_override')
+            # A fire group with several EI levels: only rows for one of those levels apply.
+            if (context['kind'] == 'fire' and not context.get('ei_override') and context.get('allowed_ei')
                     and row.get('ei') not in context['allowed_ei']):
                 continue
         elif duct_type_rules.has_type(row):
             # Scoped rules require a real host identity, never a system-only guess.
             continue
-        if matches(row.get("system_filter"), abbreviation, system_name):
+        if matches(row.get("system_filter"), abbreviation, system_name, system_type_name):
             candidates.append(row)
     typed = [row for row in candidates if duct_type_rules.has_type(row)]
     candidates = typed or candidates
     specific = [row for row in candidates if text_type(row.get("system_filter") or "").strip()]
     candidates = specific or candidates
+    # A row chosen for exactly this System Type beats rows that only share a word with it
+    # ("Supply Air" vs "Supply Air - Kitchen").
+    exact_name = text_type(system_type_name or "").strip().lower()
+    exact = [row for row in candidates
+             if exact_name and text_type(row.get("system_filter") or "").strip().lower() == exact_name]
+    candidates = exact or candidates
     results = []
     for row in candidates:
         material = text_type(row.get("material") or "").strip()

@@ -389,7 +389,7 @@ def resolve_rotation_axis(selected_ids, adjacency_fn, is_clockwise):
 
 
 # ---------------------------------------------------------------------------
-# 4. Co + Chếch 45° (VieBIM PipeElbow45 / PipeJoinRiser)
+# 4. Co + Chếch 45°
 # ---------------------------------------------------------------------------
 def _flat_xy(v):
     length = math.hypot(v[0], v[1])
@@ -626,7 +626,7 @@ def _solve_riser_elbow45(p1_0, p1_1, f1_0, f1_1, p2_0, p2_1, f2_0, f2_1, h_first
 
 
 # ---------------------------------------------------------------------------
-# 5. Van & phụ kiện (VieBIM PipeAcc / PipeAccessoryWindow)
+# 5. Van & phụ kiện
 # ---------------------------------------------------------------------------
 def strip_vi_accents(text):
     """Lowercase ASCII normalization with Vietnamese d-stroke folded."""
@@ -644,22 +644,11 @@ def strip_vi_accents(text):
 
 def parse_symbol_size_mm(symbol_name, double_params):
     """Infer nominal diameter in mm from Revit symbol parameters or fallback numbers in name."""
-    norm_params = [(strip_vi_accents(name), val_ft) for name, val_ft in (double_params or [])]
-
-    radius_keys = ("nominal radius", "ban kinh danh nghia", "ban kinh")
-    for key in radius_keys:
-        for pname, pval in norm_params:
-            if key in pname and pval > 0.0:
-                return feet_to_mm(pval) * 2.0
-
-    dia_keys = (
-        "nominal diameter", "duong kinh danh nghia", "duong kinh trong",
-        "duong kinh", "diameter", "size", "kich thuoc", "dn",
-    )
-    for key in dia_keys:
-        for pname, pval in norm_params:
-            if key in pname and pval > 0.0:
-                return feet_to_mm(pval)
+    params = list(double_params or [])
+    for idx, factor in rank_size_param_names([name for name, _ in params]):
+        val_ft = params[idx][1]
+        if val_ft > 0.0:
+            return feet_to_mm(val_ft) / factor
 
     nums = [float(m) for m in re.findall(r"\d+(?:\.\d+)?", symbol_name or "")]
     return max(nums) if nums else 0.0
@@ -697,26 +686,81 @@ def pick_preferred_index(names, saved_name, guess_keywords):
     return 0
 
 
-def compute_assembly_cuts(pipe_len_ft, click_dist_ft, total_len_ft, margin_ft):
-    """Compute centered assembly station [q1, q2] clamped to keep margin_ft at both ends."""
-    if pipe_len_ft < total_len_ft + 2.0 * margin_ft - 1e-6:
+def plan_assembly_station(pipe_len_ft, click_dist_ft, total_len_ft, margin_ft, snap_ft):
+    """Return (q1, q2, mode) for an inline assembly on a straight pipe.
+
+    mode "mid": centred on the click, both remaining stubs >= snap_ft.
+    mode "start"/"end": the click would leave a stub shorter than snap_ft, so the
+    assembly sits flush on that pipe end (no short stub); the rest of the pipe
+    must stay >= margin_ft.
+    """
+    if pipe_len_ft < total_len_ft + margin_ft - 1e-6:
         raise ValueError(
-            u"Đoạn ống dài {:.1f} mm, cần tối thiểu {:.1f} mm (cụm {:.1f} mm + {:.1f} mm chừa 2 đầu).".format(
+            u"Đoạn ống dài {:.1f} mm, cần tối thiểu {:.1f} mm (cụm {:.1f} mm + {:.1f} mm ống còn lại).".format(
                 feet_to_mm(pipe_len_ft),
-                feet_to_mm(total_len_ft + 2.0 * margin_ft),
+                feet_to_mm(total_len_ft + margin_ft),
                 feet_to_mm(total_len_ft),
-                feet_to_mm(2.0 * margin_ft),
+                feet_to_mm(margin_ft),
             )
         )
     half = total_len_ft * 0.5
-    lo = half + margin_ft
-    hi = pipe_len_ft - half - margin_ft
-    clamped = False
-    center = click_dist_ft
-    if center < lo:
-        center = lo
-        clamped = True
-    if center > hi:
-        center = hi
-        clamped = True
-    return center - half, center + half, clamped
+    start_stub = click_dist_ft - half
+    end_stub = pipe_len_ft - click_dist_ft - half
+    if start_stub < snap_ft - 1e-6 or end_stub < snap_ft - 1e-6:
+        if start_stub <= end_stub:
+            return 0.0, total_len_ft, "start"
+        return pipe_len_ft - total_len_ft, pipe_len_ft, "end"
+    return start_stub, start_stub + total_len_ft, "mid"
+
+
+# Pipe Fitting part types that never sit inline as a straight two-port piece.
+NON_INLINE_PART_TYPES = frozenset((
+    "Elbow", "Tee", "Cross", "Transition", "Cap", "EndCap", "Wye", "Pants",
+    "LateralTee", "LateralCross", "TapPerpendicular", "TapAdjustable",
+    "SpudPerpendicular", "SpudAdjustable", "Offset", "MultiPort",
+))
+
+
+def is_inline_part_type(part_type_name):
+    """True when a Pipe Fitting PartType name may be used as an inline accessory."""
+    return (part_type_name or "") not in NON_INLINE_PART_TYPES
+
+
+# Condensed keys, best first. A name containing a radius word takes half the diameter.
+_SIZE_PARAM_KEYS = (
+    "nominaldiameter", "duongkinhdanhnghia", "connectionsize", "nominalsize", "dn",
+    "nominalradius", "connectionradius", "bankinhdanhnghia", "diameter", "duongkinh",
+    "size", "kichthuoc", "radius", "bankinh",
+)
+_RADIUS_PARTS = ("radius", "bankinh")
+_SIZE_SKIP_PARTS = (
+    "outside", "outer", "inside", "inner", "ngoai", "trong", "nut", "wall", "thickness",
+    "body", "stem", "handwheel", "hole", "bolt",
+)
+_SIZE_SKIP_TOKENS = frozenset(("od", "id", "max", "min", "maximum", "minimum", "toi", "da", "thieu"))
+
+
+def rank_size_param_names(names):
+    """(index, factor) of parameter names likely to drive connector size, best first.
+
+    factor is the value to write per unit of diameter (0.5 for radius parameters).
+    Outer/inner/limit parameters are skipped so a body OD/ID is never overwritten.
+    Exact names rank before names that merely contain a key; "dn" must be a whole word.
+    """
+    ranked = []
+    n_keys = len(_SIZE_PARAM_KEYS)
+    for idx, name in enumerate(names or ()):
+        tokens = re.findall(r"[a-z0-9]+", strip_vi_accents(name or ""))
+        condensed = u"".join(tokens)
+        if not tokens or set(tokens) & _SIZE_SKIP_TOKENS or any(p in condensed for p in _SIZE_SKIP_PARTS):
+            continue
+        factor = 0.5 if any(r in condensed for r in _RADIUS_PARTS) else 1.0
+        for k_idx, key in enumerate(_SIZE_PARAM_KEYS):
+            if condensed == key:
+                ranked.append((k_idx, idx, factor))
+                break
+            if key != "dn" and key in condensed:
+                ranked.append((n_keys + k_idx, idx, factor))
+                break
+    ranked.sort()
+    return [(idx, factor) for _, idx, factor in ranked]

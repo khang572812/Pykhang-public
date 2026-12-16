@@ -268,8 +268,8 @@ internal static class Ocean
 
 	public static Brush PanelBg()
 	{
-		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
+
+
 		LinearGradientBrush linearGradientBrush = new LinearGradientBrush
 		{
 			StartPoint = new Point(0.41, 0.0),
@@ -287,8 +287,8 @@ internal static class Ocean
 
 	public static UIElement Moon(double cx, double cy)
 	{
-		//IL_001f: Unknown result type (might be due to invalid IL or missing references)
-		//IL_002d: Unknown result type (might be due to invalid IL or missing references)
+
+
 		Grid grid = new Grid
 		{
 			IsHitTestVisible = false
@@ -446,8 +446,8 @@ internal static class Ocean
 
 	public static Border Card(UIElement child, Thickness? pad = null)
 	{
-		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
+
+
 		LinearGradientBrush linearGradientBrush = new LinearGradientBrush
 		{
 			StartPoint = new Point(0.45, 0.0),
@@ -653,8 +653,8 @@ internal static class Ocean
 
 	public static Button Cta(string text)
 	{
-		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
+
+
 		LinearGradientBrush linearGradientBrush = new LinearGradientBrush
 		{
 			StartPoint = new Point(0.5, 0.0),

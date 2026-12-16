@@ -1,0 +1,3 @@
+title: "MEP\nLeft-Right"
+tooltip: "Tránh vật cản sang trái/phải trên mặt bằng, giữ nguyên cao độ.\n- Tránh trái/phải: uốn cầu 4 cút quanh cột/vật cản.\n- Giật trái/phải: dời đoạn sau sang ngang (2 cút).\nTrái/phải tính khi nhìn từ trên xuống, đi theo chiều Click 1 → Click 2.\nHỗ trợ: Duct, Pipe, Cable Tray, Conduit."
+author: "Pykhang"

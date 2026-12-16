@@ -1,0 +1,3 @@
+title: "Copy System"
+tooltip: "Chọn 1 phần tử nguồn (Duct/Pipe/Fitting/Accessory/Flex) để lấy System Type, rồi chọn 1 phần tử đích để gán cùng System Type và Duct/Pipe Type (Pipe ↔ Piping System Type, Duct ↔ Duct System Type)."
+author: "Pykhang"

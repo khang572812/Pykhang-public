@@ -1,6 +1,0 @@
-title: "Ống mềm\nPCCC"
-tooltip: "Ba kiểu nối ống mềm đầu phun có chèn family kép."
-layout:
-  - FlexUp
-  - FlexBranch
-  - FlexHorizontal

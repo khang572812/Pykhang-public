@@ -37,7 +37,7 @@ def norm(a):
     return math.sqrt(dot(a, a))
 
 
-def layout(p0, p1, pick, sprinkler, mode, rise_mm, branch_mm, allow_endpoint=False):
+def layout(p0, p1, pick, sprinkler, mode, rise_mm, branch_mm, allow_endpoint=False, open_ends=(True, True), clamp=False):
     """Return tee position, rigid corners and final nipple direction.
 
     The pick sets the main station; the sprinkler chooses the side of the branch.
@@ -50,16 +50,29 @@ def layout(p0, p1, pick, sprinkler, mode, rise_mm, branch_mm, allow_endpoint=Fal
             raise ValueError("Tọa độ không hữu hạn.")
     axis = sub(p1, p0)
     length = norm(axis)
-    if length < mm_to_feet(200) or abs(axis[2]) > 1e-6:
+    if length < mm_to_feet(200):
         raise ValueError("Chọn ống chính thẳng, nằm ngang và dài hơn 200 mm.")
+    # Khang 2026-12-03: connect on any main that is not a riser (drift or real slope);
+    # the branch still goes straight up. Steeper than 45° is a riser: pick its open end.
+    if abs(axis[2]) > length * 0.7072:
+        raise ValueError("Ống chính dốc quá 45° (gần như ống đứng); click vào đầu hở của ống đứng.")
     axis = mul(axis, 1.0 / length)
     station = dot(sub(pick, p0), axis)
     endpoint = None
-    if station <= mm_to_feet(100) or station >= length - mm_to_feet(100):
-        if not allow_endpoint or mode != 1 or station < -mm_to_feet(100) or station > length + mm_to_feet(100):
+    clearance = mm_to_feet(100)
+    if station <= clearance or station >= length - clearance:
+        end = 0 if station <= length * 0.5 else 1
+        if station < -clearance or station > length + clearance:
             raise ValueError("Chọn điểm cách mỗi đầu ống chính trên 100 mm.")
-        endpoint = 0 if station <= length * 0.5 else 1
-        station = 0.0 if endpoint == 0 else length
+        if allow_endpoint and mode == 1 and open_ends[end]:
+            endpoint = end
+            station = 0.0 if end == 0 else length
+        elif not clamp:
+            raise ValueError("Chọn điểm cách mỗi đầu ống chính trên 100 mm.")
+        else:
+            # Manual pick near a connected end (reducer, fitting...) or tee-only mode: slide the tee
+            # back onto the pipe instead of failing.
+            station = min(max(station, clearance), length - clearance)
     q = add(p0, mul(axis, station))
     up = (0.0, 0.0, 1.0)
     if mode == 1:
@@ -89,13 +102,17 @@ def flex_points(start, end, direction, arch_mm):
     if arch < mm_to_feet(100):
         raise ValueError("Độ vồng tối thiểu 100 mm.")
     horizontal = (end[0] - start[0], end[1] - start[1], 0.0)
-    if norm(horizontal) < mm_to_feet(100):
-        raise ValueError("Khoảng ngang từ kép tới đầu phun phải trên 100 mm.")
-    lead = mm_to_feet(50)
+    lead = mm_to_feet(100)
     p1 = add(start, mul(direction, lead))
     p3 = add(end, (0.0, 0.0, lead))
-    if direction[2] < 0.5 and dot(horizontal, direction) <= lead:
-        raise ValueError("Đầu phun phải nằm phía trước đầu ra kép ngang.")
+    if direction[2] < 0.5:
+        # Horizontal outlet: no crown vertex. A head close to (or slightly behind)
+        # the nipple is fine; the flex just bends back down to it.
+        if norm(sub(p3, p1)) < mm_to_feet(50):
+            raise ValueError("Đầu phun quá sát đầu ra kép ngang.")
+        return [start, p1, p3, end]
+    if norm(horizontal) < mm_to_feet(100):
+        raise ValueError("Khoảng ngang từ kép tới đầu phun phải trên 100 mm.")
     crown = ((p1[0] + p3[0]) / 2.0, (p1[1] + p3[1]) / 2.0,
              max(p1[2], p3[2]) + arch)
     return [start, p1, crown, p3, end]

@@ -54,7 +54,9 @@ def collect(doc, duct, start, end):
         at_end=min(connector.Origin.DistanceTo(curve.GetEndPoint(i)) for i in (0,1)) < 1.0/304.8
         for peer in _refs(connector):
             tap = peer.Owner
-            if not isinstance(tap, DB.FamilyInstance) or not tap.MEPModel or str(tap.MEPModel.PartType) not in ('TapPerpendicular', 'TapAdjustable'):
+            # Duct accessories (dampers) have a plain MEPModel without PartType.
+            model = tap.MEPModel if isinstance(tap, DB.FamilyInstance) else None
+            if not model or str(getattr(model, 'PartType', '')) not in ('TapPerpendicular', 'TapAdjustable'):
                 if at_end:
                     continue
                 raise ValueError('Có nhánh giữa thân không phải Tap đã hỗ trợ; chưa thể bảo toàn khi chia.')

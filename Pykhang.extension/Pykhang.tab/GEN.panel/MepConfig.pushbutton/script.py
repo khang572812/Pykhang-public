@@ -14,6 +14,10 @@ import mep_quantity_setup
 import support_family_library
 import duct_joint_project
 import water_material_rules
+import mep_setup_checks
+import mep_setup_inventory
+import mep_setting_excel
+import xlsx_tables
 from water_config_editor import WaterConfigEditor
 
 # Never turn WPF text into an IronPython byte-string before JSON persistence.
@@ -23,8 +27,38 @@ logger = script.get_logger()
 doc = revit.doc
 
 XAML_FILE = os.path.join(os.path.dirname(__file__), "MepConfig.xaml")
-PRESET_THICKNESSES = ["9", "13", "19", "25", "32", "38", "50"]
-PRESET_RODS = ["M8", "M10", "M12", "M16"]
+STATUS_MARKS = {
+    mep_setup_checks.OK: (u"✓", "#4ADE80"),
+    mep_setup_checks.WARN: (u"⚠", "#FACC15"),
+    mep_setup_checks.ERROR: (u"✗", "#F87171"),
+}
+WATER_STEP_GROUPS = (
+    ("chiller", u"CHILLER"),
+    ("water_supply", u"CẤP NƯỚC"),
+    ("drainage", u"THOÁT NƯỚC"),
+    ("fire_protection", u"CHỮA CHÁY"),
+)
+# Machine-level keys of the support tools whose UI was removed: kept from the
+# loaded settings, or filled with these defaults when absent.
+HIDDEN_TOOL_DEFAULTS = (
+    ("duct_hanger", ""),
+    ("round_duct_hanger", ""),
+    ("duct_spacing_mm", 2000.0),
+    ("duct_spacing_small_mm", 2000.0),
+    ("duct_spacing_med_mm", 1500.0),
+    ("duct_spacing_large_mm", 1200.0),
+    ("duct_rod_small", "M8"),
+    ("duct_rod_med", "M10"),
+    ("duct_rod_large", "M12"),
+    ("duct_fitting_offset_mm", 300.0),
+    ("duct_clearance_width_mm", 60.0),
+    ("duct_fit_insulation", True),
+    ("tray_hanger", ""),
+    ("tray_spacing_mm", 1500.0),
+    ("tray_fitting_offset_mm", 300.0),
+    ("clearance_width_mm", 100.0),
+    ("tray_rod", "M10"),
+)
 
 
 def get_element_name(elem):
@@ -107,7 +141,7 @@ def collect_piping_system_types(target_doc=None):
             name = p.AsString() if p else ""
             if not name:
                 p2 = st.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
-                name = p2.AsString() if p2 else str(st.Id.IntegerValue)
+                name = p2.AsString() if p2 else str(st.Id.Value if hasattr(st.Id, "Value") else st.Id.IntegerValue)
             types.append((name, st.Id))
         types.sort(key=lambda x: x[0])
         return types
@@ -146,6 +180,12 @@ class MepConfigWindow(forms.WPFWindow):
         self.pipe_types = pipe_types if pipe_types is not None else collect_pipe_types(self.doc)
         self.piping_system_types = piping_system_types if piping_system_types is not None else collect_piping_system_types(self.doc)
         self.alert_fn = None
+        self.confirm_fn = None
+        try:
+            self.inventory = mep_setup_inventory.collect(self.doc)
+        except Exception as ex:
+            logger.warning("Không đọc được Type/Family của dự án để kiểm tra: {}".format(ex))
+            self.inventory = {}
 
         # Header & Footer Controls
         self.header_bar = self.FindName("HeaderBar")
@@ -154,61 +194,24 @@ class MepConfigWindow(forms.WPFWindow):
         self.btn_cancel = self.FindName("btnCancel")
         self.btn_import = self.FindName("btnImportSpec")
         self.btn_export = self.FindName("btnExportSpec")
+        self.btn_export_excel = self.FindName("btnExportExcel")
+        self.btn_import_excel = self.FindName("btnImportExcel")
 
-        # ==================== DUMMY CONTROLS FOR DUCT_CONFIG_EDITOR COMPATIBILITY ====================
-        # duct_config_editor.py line 126 examines `window.cb_duct_insul.Parent`
-        from System.Windows.Controls import ComboBox
-        self.cb_duct_insul = ComboBox()
+        # Step list (left) and step content host (right)
+        self.lst_steps = self.FindName("lstSteps")
+        self.step_host = self.FindName("stepHost")
+        self.steps = []
+        # P5: basis note + approval per step, stored with the project fabrication rules.
+        self.txt_step_basis = self.FindName("txtStepBasis")
+        self.chk_step_approved = self.FindName("chkStepApproved")
+        self.setup_basis = {}
+        self._current_step_id = None
+        self._loading_basis = False
 
-        # ==================== TAB 1: DUCT (ỐNG GIÓ) ====================
-        # Tool & Hanger controls (in collapsible expander)
-        self.cb_duct_hanger = self.FindName("cbDuctHangerSymbol")
-        self.cb_round_duct_hanger = self.FindName("cbRoundDuctHangerSymbol")
-        self.txt_duct_fitting_offset = self.FindName("txtDuctFittingOffset")
-        self.txt_duct_clearance = self.FindName("txtDuctClearanceWidth")
-
-        self.txt_duct_sp_s = self.FindName("txtDuctSpacingSmall")
-        self.txt_duct_sp_m = self.FindName("txtDuctSpacingMed")
-        self.txt_duct_sp_l = self.FindName("txtDuctSpacingLarge")
-        self.cb_duct_rod_s = self.FindName("cbDuctRodSmall")
-        self.cb_duct_rod_m = self.FindName("cbDuctRodMed")
-        self.cb_duct_rod_l = self.FindName("cbDuctRodLarge")
-        self.chk_duct_fit_insul = self.FindName("chkDuctFitInsulation")
-
-        # Tab 1: Duct Fabrication Setup
-        self.txt_duct_std_len = self.FindName("txtDuctStdLength")
-        self.txt_duct_min_rem = self.FindName("txtDuctMinRemainder")
-        self.cb_duct_joint_type = self.FindName("cbDuctJointType")
-        self.txt_duct_sheet_thick = self.FindName("txtDuctSheetThickness")
-        self.txt_duct_item_code = self.FindName("txtDuctItemCode")
-        self.txt_duct_unit = self.FindName("txtDuctUnit")
-        self.txt_duct_basis_note = self.FindName("txtDuctBasisNote")
-
-        # Tab 1: Duct Size Bands (legacy expander)
-        self.duct_band_rows = [
-            {"shape": "Chữ nhật", "min_val": 0, "max_val": 400,
-             "len": self.FindName("txtDuctB1Len"), "rem": self.FindName("txtDuctB1Rem"),
-             "joint": self.FindName("txtDuctB1Joint"), "thick": self.FindName("txtDuctB1Thick"),
-             "mat": self.FindName("txtDuctB1Mat")},
-            {"shape": "Chữ nhật", "min_val": 400, "max_val": 800,
-             "len": self.FindName("txtDuctB2Len"), "rem": self.FindName("txtDuctB2Rem"),
-             "joint": self.FindName("txtDuctB2Joint"), "thick": self.FindName("txtDuctB2Thick"),
-             "mat": self.FindName("txtDuctB2Mat")},
-            {"shape": "Chữ nhật", "min_val": 800, "max_val": None,
-             "len": self.FindName("txtDuctB3Len"), "rem": self.FindName("txtDuctB3Rem"),
-             "joint": self.FindName("txtDuctB3Joint"), "thick": self.FindName("txtDuctB3Thick"),
-             "mat": self.FindName("txtDuctB3Mat")},
-            {"shape": "Tròn", "min_val": None, "max_val": None,
-             "len": self.FindName("txtDuctB4Len"), "rem": self.FindName("txtDuctB4Rem"),
-             "joint": self.FindName("txtDuctB4Joint"), "thick": self.FindName("txtDuctB4Thick"),
-             "mat": self.FindName("txtDuctB4Mat")},
-        ]
-
-        # Tab 1: Four Local Sections & DataGrids
-        self.dg_metal = self.FindName("dgDuctMetal")
-        self.dg_stiffener = self.FindName("dgDuctStiffener")
+        # ==================== ỐNG GIÓ: bảng support_bands (bước Giá đỡ) ====================
+        # sheet_bands / stiffening_bands / ei_rules no longer have UI: their data is
+        # loaded into duct_tables and written back unchanged.
         self.dg_supports = self.FindName("dgDuctSupports")
-        self.dg_fire = self.FindName("dgDuctFire")
 
         # Table data containers
         self.duct_tables = {}
@@ -228,40 +231,12 @@ class MepConfigWindow(forms.WPFWindow):
         }
         self._raw_duct_malformed = {}
 
-        # Gắn sự kiện SelectionChanged cho 4 DataGrid
-        if self.dg_metal:
-            self.dg_metal.SelectionChanged += lambda s, a: self._on_grid_selection_changed("sheet_bands", self.dg_metal)
-        if self.dg_stiffener:
-            self.dg_stiffener.SelectionChanged += lambda s, a: self._on_grid_selection_changed("stiffening_bands", self.dg_stiffener)
-        if self.dg_supports:
-            self.dg_supports.SelectionChanged += lambda s, a: self._on_grid_selection_changed("support_bands", self.dg_supports)
-        if self.dg_fire:
-            self.dg_fire.SelectionChanged += lambda s, a: self._on_grid_selection_changed("ei_rules", self.dg_fire)
+        self.dg_supports.SelectionChanged += lambda s, a: self._on_grid_selection_changed("support_bands", self.dg_supports)
 
-        # Cable tray controls removed from UI (assign None for backwards safety)
-        self.cb_tray_hanger = None
-        self.txt_tray_spacing = None
-        self.txt_tray_fitting_offset = None
-        self.txt_clearance_width = None
-        self.cb_tray_rod = None
-        self.txt_tray_std_len = None
-        self.txt_tray_joint_type = None
-        self.txt_tray_item_code = None
-        self.txt_tray_unit = None
-        self.txt_tray_basis_note = None
-
-        # ==================== TABS 2, 3, 4: HỆ THỐNG NƯỚC (CHILLER, CẤP THOÁT NƯỚC, CHỮA CHÁY) ====================
-        self.chiller_host = self.FindName("chillerHost")
-        self.plumbing_host = self.FindName("plumbingHost")
-        self.fire_host = self.FindName("fireHost")
-
+        # ==================== HỆ THỐNG NƯỚC (CHILLER, CẤP THOÁT NƯỚC, CHỮA CHÁY) ====================
         self.water_editors = {}
-        if self.chiller_host:
-            self.water_editors["chiller"] = WaterConfigEditor(self, "chiller", self.chiller_host)
-        if self.plumbing_host:
-            self.water_editors["plumbing"] = WaterConfigEditor(self, "plumbing", self.plumbing_host)
-        if self.fire_host:
-            self.water_editors["fire_protection"] = WaterConfigEditor(self, "fire_protection", self.fire_host)
+        for sys_key, _label in WATER_STEP_GROUPS:
+            self.water_editors[sys_key] = WaterConfigEditor(self, sys_key)
 
         # Khởi tạo dữ liệu cho các Combobox của Ống gió
         self._populate_combos()
@@ -270,7 +245,10 @@ class MepConfigWindow(forms.WPFWindow):
         self._load_saved_settings()
 
         from duct_config_editor import DuctConfigEditor
+        from system_config_editor import SystemConfigEditor
         self.duct_config_editor = DuctConfigEditor(self)
+        self.system_editor = SystemConfigEditor(self, self.duct_config_editor)
+        self._build_steps()
 
         # Gắn sự kiện UI
         if self.header_bar:
@@ -281,42 +259,142 @@ class MepConfigWindow(forms.WPFWindow):
             self.btn_import.Click += self.on_import_spec
         if self.btn_export:
             self.btn_export.Click += self.on_export_spec
+        if self.btn_export_excel:
+            self.btn_export_excel.Click += self.on_export_excel
+        if self.btn_import_excel:
+            self.btn_import_excel.Click += self.on_import_excel
 
         self.btn_ok.Click += self.on_ok
         self.btn_cancel.Click += self.on_cancel
         self.KeyDown += self.on_key_down
 
+    def _build_steps(self):
+        """Fill the step list: duct steps, then each water system's steps."""
+        from System.Windows import Visibility, Thickness, FontWeights
+        from System.Windows.Controls import ListBoxItem
+        from System.Windows.Media import BrushConverter
+        accent = BrushConverter().ConvertFromString("#38BDF8")
+
+        duct_panels = [(title, panel) for _name, title, panel in self.duct_config_editor.panels]
+        duct_panels.insert(3, (u"Giá đỡ", self.FindName("stepDuctSupport")))
+        groups = [(u"PHÂN LOẠI HỆ", [(mep_setup_checks.SYSTEMS_STEP, self.system_editor.panels[0])]),
+                  (u"ỐNG GIÓ", list(zip(mep_setup_checks.DUCT_STEPS, duct_panels)))]
+        for sys_key, label in WATER_STEP_GROUPS:
+            ids = [mep_setup_checks.water_step(sys_key, part) for part in mep_setup_checks.WATER_PARTS]
+            groups.append((label, list(zip(ids, self.water_editors[sys_key].panels))))
+
+        for group_index, (label, entries) in enumerate(groups):
+            header = ListBoxItem(Content=label, IsEnabled=False, Focusable=False)
+            header.Foreground = accent
+            header.FontWeight = FontWeights.Bold
+            header.FontSize = 11
+            header.Margin = Thickness(0, 10 if group_index else 4, 0, 2)
+            self.lst_steps.Items.Add(header)
+            for number, (step_id, (title, panel)) in enumerate(entries, 1):
+                if panel.Parent is None:
+                    self.step_host.Children.Add(panel)
+                panel.Visibility = Visibility.Collapsed
+                item = ListBoxItem(Content=u"{}. {}".format(number, title))
+                item.Tag = len(self.steps)
+                self.steps.append(dict(group=label, title=title, number=number, panel=panel,
+                                       step_id=step_id, item=item))
+                self.lst_steps.Items.Add(item)
+
+        self._refresh_status()
+        self.lst_steps.SelectionChanged += self._on_step_changed
+        self.chk_step_approved.Checked += self._on_basis_changed
+        self.chk_step_approved.Unchecked += self._on_basis_changed
+        self.txt_step_basis.LostFocus += self._on_basis_changed
+        self.lst_steps.SelectedIndex = 1  # first step under the first header
+
+    def _selected_step(self):
+        item = self.lst_steps.SelectedItem
+        if item is None or item.Tag is None:
+            return None
+        return self.steps[int(item.Tag)]
+
+    def _on_step_changed(self, sender, args):
+        from System.Windows import Visibility
+        current = self._selected_step()
+        if current is None:
+            return
+        self._store_basis()
+        self._current_step_id = current["step_id"]
+        self._load_basis()
+        # Joint codes added in "Ma trận nối" become choices of the spec rows.
+        self.duct_config_editor.refresh_joint_choices()
+        self._refresh_status()
+        for step in self.steps:
+            step["panel"].Visibility = Visibility.Visible if step is current else Visibility.Collapsed
+        self._show_step_status(current)
+
+    def _store_basis(self):
+        """Keep what the leader typed for the step being left."""
+        if self._loading_basis or not self._current_step_id or self.txt_step_basis is None:
+            return
+        self.setup_basis[self._current_step_id] = {
+            "note": ui_text(self.txt_step_basis.Text or u"").strip(),
+            "approved": bool(self.chk_step_approved.IsChecked),
+        }
+
+    def _load_basis(self):
+        if self.txt_step_basis is None:
+            return
+        entry = self.setup_basis.get(self._current_step_id) or {}
+        self._loading_basis = True
+        try:
+            self.txt_step_basis.Text = ui_text(entry.get("note") or u"")
+            self.chk_step_approved.IsChecked = bool(entry.get("approved"))
+        finally:
+            self._loading_basis = False
+
+    def _on_basis_changed(self, sender, args):
+        if self._loading_basis:
+            return
+        self._store_basis()
+        self._refresh_status()
+
+    def _step_titles(self):
+        return [(s["step_id"], u"{} · {}. {}".format(s["group"], s["number"], s["title"])) for s in self.steps]
+
+    def _refresh_status(self, cfg=None):
+        """Re-evaluate every step from the current UI and update the step list marks."""
+        from System.Windows.Media import BrushConverter
+        try:
+            if cfg is None:
+                cfg = self._collect_ui_to_dict()
+            self.step_results = mep_setup_checks.evaluate(cfg, self.inventory)
+            self.status_error = None
+        except Exception as ex:
+            # Half-typed input (e.g. an invalid W condition): keep the last marks.
+            self.status_error = ui_text(ex)
+        converter = BrushConverter()
+        for step in self.steps:
+            status = getattr(self, "step_results", {}).get(step["step_id"], {}).get("status")
+            mark, color = STATUS_MARKS.get(status, (u"·", "#CBD5E1"))
+            step["item"].Content = u"{} {}. {}".format(mark, step["number"], step["title"])
+            step["item"].Foreground = converter.ConvertFromString(color)
+        current = self._selected_step()
+        if current is not None:
+            self._show_step_status(current)
+
+    def _show_step_status(self, step):
+        box = self.FindName("txtStepStatus")
+        if box is None:
+            return
+        lines = []
+        if getattr(self, "status_error", None):
+            lines.append(u"✗ Chưa kiểm tra được: " + self.status_error)
+        result = getattr(self, "step_results", {}).get(step["step_id"])
+        if result is not None:
+            if result["status"] == mep_setup_checks.OK:
+                lines.append(u"✓ Bước này đã đủ thông tin.")
+            for level, text in result["messages"]:
+                lines.append((u"✗ " if level == mep_setup_checks.ERROR else u"⚠ ") + text)
+        box.Text = u"\n".join(lines)
+
     def _populate_combos(self):
-        # 1. Hanger Symbols
-        hanger_combos = [
-            ('duct', self.cb_duct_hanger),
-            ('round_duct', self.cb_round_duct_hanger),
-        ]
-        for role, combo in hanger_combos:
-            if not combo:
-                continue
-            combo.Items.Add("<Chưa chọn / Dùng Symbol dự án>")
-            for name, _id in self.support_symbols_by_role.get(role, []):
-                combo.Items.Add(name)
-            combo.SelectedIndex = 0
-
-        # 2. Preset Rod Sizes
-        rod_combos = [
-            self.cb_duct_rod_s, self.cb_duct_rod_m, self.cb_duct_rod_l
-        ]
-        for r_combo in rod_combos:
-            if not r_combo:
-                continue
-            for r in PRESET_RODS:
-                r_combo.Items.Add(r)
-
-        # 3. Duct Joint Choices
-        if self.cb_duct_joint_type:
-            for j in ["Auto", "C", "V", "TDC", "TDF", "Nẹp C / Bích TDC / Bích V"]:
-                self.cb_duct_joint_type.Items.Add(j)
-            self.cb_duct_joint_type.SelectedIndex = 0
-
-        # 4. Status & operator combo choices for duct tables and dicts
+        # Status & operator combo choices for duct tables and dicts
         all_status_combos = [
             "cbDct_sheet_bands_status", "cbDct_stiffening_bands_status",
             "cbDct_support_bands_status", "cbDct_ei_rules_status",
@@ -676,20 +754,6 @@ class MepConfigWindow(forms.WPFWindow):
         self._dict_initial_snapshots = {}
         self.selected_table_row = dict((k, 0) for k in mep_quantity_setup.DUCT_TABLE_KEYS)
         try:
-            # 1. Áp dụng Tab 1: Ống gió
-            self._select_combo_item(self.cb_duct_hanger, cfg.get("duct_hanger", ""))
-            self._select_combo_item(self.cb_round_duct_hanger, cfg.get("round_duct_hanger", ""))
-            self.txt_duct_fitting_offset.Text = ui_text(cfg.get("duct_fitting_offset_mm", 300.0))
-            self.txt_duct_clearance.Text = ui_text(cfg.get("duct_clearance_width_mm", 60.0))
-
-            self.txt_duct_sp_s.Text = ui_text(cfg.get("duct_spacing_small_mm", cfg.get("duct_spacing_mm", 2000.0)))
-            self.txt_duct_sp_m.Text = ui_text(cfg.get("duct_spacing_med_mm", 1500.0))
-            self.txt_duct_sp_l.Text = ui_text(cfg.get("duct_spacing_large_mm", 1200.0))
-            self._select_combo_item(self.cb_duct_rod_s, cfg.get("duct_rod_small", "M8"))
-            self._select_combo_item(self.cb_duct_rod_m, cfg.get("duct_rod_med", "M10"))
-            self._select_combo_item(self.cb_duct_rod_l, cfg.get("duct_rod_large", "M12"))
-            self.chk_duct_fit_insul.IsChecked = bool(cfg.get("duct_fit_insulation", True))
-
             if isinstance(cfg, dict):
                 self.loaded_raw_cfg = copy.deepcopy(cfg)
             elif not hasattr(self, "loaded_raw_cfg") or self.loaded_raw_cfg is None:
@@ -697,83 +761,12 @@ class MepConfigWindow(forms.WPFWindow):
 
             q_setup = cfg.get("quantity_setup") if isinstance(cfg, dict) else None
             q_dict = q_setup if isinstance(q_setup, dict) else {}
-
             d = q_dict.get("duct") if isinstance(q_dict.get("duct"), dict) else {}
-            self.txt_duct_std_len.Text = "" if d.get("standard_length_mm") is None else ui_text(d["standard_length_mm"])
-            self.txt_duct_min_rem.Text = "" if d.get("min_remainder_mm") is None else ui_text(d["min_remainder_mm"])
-            self._select_combo_item(self.cb_duct_joint_type, d.get("joint_type", ""))
-            self.txt_duct_sheet_thick.Text = d.get("sheet_thickness", "")
-            self.txt_duct_item_code.Text = d.get("item_code", "")
-            self.txt_duct_unit.Text = d.get("unit", "")
-            self.txt_duct_basis_note.Text = d.get("basis_note", "")
+            self.setup_basis = copy.deepcopy(mep_setup_checks.setup_basis(cfg if isinstance(cfg, dict) else {}))
+            if hasattr(self, "txt_step_basis"):
+                self._load_basis()
 
-            # Bands của Duct
-            self._malformed_duct_bands = ("bands" in d and d.get("bands") is not None and not isinstance(d.get("bands"), list))
-            self._raw_duct_bands = copy.deepcopy(d.get("bands")) if self._malformed_duct_bands else None
-            d_bands = d.get("bands", []) if isinstance(d.get("bands"), list) else []
-            used_d_indices = set()
-
-            def _is_round_duct_shape(s):
-                val = ui_text(s or "").strip().lower()
-                return "tròn" in val or "tron" in val or "round" in val or "circ" in val
-
-            def _is_rect_duct_shape(s):
-                val = ui_text(s or "").strip().lower()
-                return "nhật" in val or "nhat" in val or "rect" in val or val == ""
-
-            for row_ctrl in self.duct_band_rows:
-                matched_b = None
-                is_row_round = (row_ctrl.get("shape") == "Tròn")
-                for b_idx, b in enumerate(d_bands):
-                    if b_idx in used_d_indices:
-                        continue
-                    if isinstance(b, dict):
-                        b_shape = b.get("shape")
-                        b_min = mep_quantity_setup._clean_num(b.get("min_val"))
-                        b_max = mep_quantity_setup._clean_num(b.get("max_val"))
-                        if is_row_round:
-                            if _is_round_duct_shape(b_shape) and b_min is None and b_max is None:
-                                matched_b = b
-                                used_d_indices.add(b_idx)
-                                break
-                        else:
-                            if _is_rect_duct_shape(b_shape):
-                                r_min = row_ctrl["min_val"]
-                                r_max = row_ctrl["max_val"]
-                                min_match = (b_min == r_min) or (r_min == 0 and b_min is None)
-                                max_match = (b_max == r_max) or (r_max is None and b_max in (None, 0))
-                                if min_match and max_match:
-                                    matched_b = b
-                                    used_d_indices.add(b_idx)
-                                    break
-                row_ctrl["matched_band"] = copy.deepcopy(matched_b) if matched_b else None
-                if matched_b:
-                    if row_ctrl["len"]: row_ctrl["len"].Text = "" if matched_b.get("standard_length_mm") is None else ui_text(matched_b.get("standard_length_mm"))
-                    if row_ctrl["rem"]: row_ctrl["rem"].Text = "" if matched_b.get("min_remainder_mm") is None else ui_text(matched_b.get("min_remainder_mm"))
-                    if row_ctrl["joint"]: row_ctrl["joint"].Text = ui_text(matched_b.get("joint_type") or "")
-                    if row_ctrl["thick"]: row_ctrl["thick"].Text = ui_text(matched_b.get("sheet_thickness") or "")
-                    if row_ctrl["mat"]: row_ctrl["mat"].Text = ui_text(matched_b.get("material") or "")
-                else:
-                    if row_ctrl["len"]: row_ctrl["len"].Text = ""
-                    if row_ctrl["rem"]: row_ctrl["rem"].Text = ""
-                    if row_ctrl["joint"]: row_ctrl["joint"].Text = ""
-                    if row_ctrl["thick"]: row_ctrl["thick"].Text = ""
-                    if row_ctrl["mat"]: row_ctrl["mat"].Text = ""
-
-                row_ctrl["_initial_text"] = {
-                    "len": ui_text(row_ctrl["len"].Text or "") if row_ctrl.get("len") else "",
-                    "rem": ui_text(row_ctrl["rem"].Text or "") if row_ctrl.get("rem") else "",
-                    "joint": ui_text(row_ctrl["joint"].Text or "") if row_ctrl.get("joint") else "",
-                    "thick": ui_text(row_ctrl["thick"].Text or "") if row_ctrl.get("thick") else "",
-                    "mat": ui_text(row_ctrl["mat"].Text or "") if row_ctrl.get("mat") else "",
-                }
-
-            self._unmatched_duct_bands = [
-                copy.deepcopy(b) for b_idx, b in enumerate(d_bands)
-                if b_idx not in used_d_indices
-            ]
-
-            # 4 Local Sections của Duct
+            # Duct tables and dicts (quantity_setup.duct)
             raw_duct_root = q_dict.get("duct")
             if raw_duct_root is not None and not isinstance(raw_duct_root, dict):
                 self.duct_tables = {}
@@ -810,185 +803,78 @@ class MepConfigWindow(forms.WPFWindow):
                     else:
                         self.duct_dicts[key] = copy.deepcopy(source_defaults.get(key, {}))
 
-            if callable(getattr(self, "_populate_datagrid", None)):
-                self._populate_datagrid(self.dg_metal, "sheet_bands")
-                self._populate_datagrid(self.dg_stiffener, "stiffening_bands")
-                self._populate_datagrid(self.dg_supports, "support_bands")
-                self._populate_datagrid(self.dg_fire, "ei_rules")
-
-            if callable(getattr(self, "_load_selected_row_to_editor", None)):
-                for key in mep_quantity_setup.DUCT_TABLE_KEYS:
-                    self._load_selected_row_to_editor(key)
-
-            if callable(getattr(self, "_load_duct_dicts_to_ui", None)):
-                self._load_duct_dicts_to_ui()
+            # Only support_bands has a grid; other duct tables keep their data without UI.
+            self._populate_datagrid(self.dg_supports, "support_bands")
+            for key in mep_quantity_setup.DUCT_TABLE_KEYS:
+                self._load_selected_row_to_editor(key)
+            self._load_duct_dicts_to_ui()
 
             if hasattr(self, "duct_config_editor"):
                 self.duct_config_editor.load(cfg)
 
-            # 2. Áp dụng Tabs Hệ thống nước (Chiller, Plumbing, Fire)
+            # 2. Áp dụng Tabs Hệ thống nước (Chiller, Cấp nước, Thoát nước, Chữa cháy)
             if hasattr(self, "water_editors") and self.water_editors:
                 for sys_key, ed in self.water_editors.items():
                     ed.load(cfg)
+            if hasattr(self, "system_editor"):
+                self.system_editor.load(cfg)
         finally:
             self._loading_duct_ui = previous_loading
 
     def _collect_ui_to_dict(self):
-        def _to_float(txt, fallback=0.0):
-            try:
-                return float(ui_text(txt).strip())
-            except Exception:
-                return fallback
+        """Build the config to save.
 
-        duct_sp_s = _to_float(self.txt_duct_sp_s.Text, 2000.0)
+        Start from the loaded config so keys without UI (legacy duct bands and
+        scalars, tray, hidden support-tool keys, unknown keys) are kept as is,
+        then overlay what the visible steps edit.
+        """
+        raw = getattr(self, "loaded_raw_cfg", None)
+        raw = raw if isinstance(raw, dict) else {}
+        res = copy.deepcopy(raw)
+        for key, default in HIDDEN_TOOL_DEFAULTS:
+            res.setdefault(key, default)
 
-        # Khởi tạo từ bản copy của config nạp để bảo toàn các key lạ có sẵn
-        res = copy.deepcopy(self.loaded_raw_cfg) if hasattr(self, "loaded_raw_cfg") and isinstance(self.loaded_raw_cfg, dict) else {}
+        raw_qs = raw.get("quantity_setup")
+        loaded_qs = copy.deepcopy(raw_qs) if isinstance(raw_qs, dict) else {}
 
-        res.update({
-            # Tab 1: Duct
-            "duct_hanger": ui_text(self.cb_duct_hanger.SelectedItem or ""),
-            "round_duct_hanger": ui_text(self.cb_round_duct_hanger.SelectedItem or ""),
-            "duct_spacing_mm": duct_sp_s,
-            "duct_spacing_small_mm": duct_sp_s,
-            "duct_spacing_med_mm": _to_float(self.txt_duct_sp_m.Text, 1500.0),
-            "duct_spacing_large_mm": _to_float(self.txt_duct_sp_l.Text, 1200.0),
-            "duct_rod_small": ui_text(self.cb_duct_rod_s.Text or "M8"),
-            "duct_rod_med": ui_text(self.cb_duct_rod_m.Text or "M10"),
-            "duct_rod_large": ui_text(self.cb_duct_rod_l.Text or "M12"),
-            "duct_fitting_offset_mm": _to_float(self.txt_duct_fitting_offset.Text, 300.0),
-            "duct_clearance_width_mm": _to_float(self.txt_duct_clearance.Text, 60.0),
-            "duct_fit_insulation": bool(self.chk_duct_fit_insul.IsChecked),
+        # Visible duct tables (support_bands) and dicts: commit the row editor first.
+        for key in mep_quantity_setup.DUCT_TABLE_KEYS:
+            self._save_editor_to_selected_row(key)
+        self._collect_duct_dicts_from_ui()
 
-            # Cable tray legacy keys preserved directly from loaded_raw_cfg
-            "tray_hanger": (self.loaded_raw_cfg.get("tray_hanger", "") if isinstance(getattr(self, "loaded_raw_cfg", None), dict) and "tray_hanger" in self.loaded_raw_cfg else ""),
-            "tray_spacing_mm": (self.loaded_raw_cfg.get("tray_spacing_mm", 1500.0) if isinstance(getattr(self, "loaded_raw_cfg", None), dict) and "tray_spacing_mm" in self.loaded_raw_cfg else 1500.0),
-            "tray_fitting_offset_mm": (self.loaded_raw_cfg.get("tray_fitting_offset_mm", 300.0) if isinstance(getattr(self, "loaded_raw_cfg", None), dict) and "tray_fitting_offset_mm" in self.loaded_raw_cfg else 300.0),
-            "clearance_width_mm": (self.loaded_raw_cfg.get("clearance_width_mm", 100.0) if isinstance(getattr(self, "loaded_raw_cfg", None), dict) and "clearance_width_mm" in self.loaded_raw_cfg else 100.0),
-            "tray_rod": (self.loaded_raw_cfg.get("tray_rod", "M10") if isinstance(getattr(self, "loaded_raw_cfg", None), dict) and "tray_rod" in self.loaded_raw_cfg else "M10"),
-        })
-
-        dj_type = ui_text(self.cb_duct_joint_type.Text or self.cb_duct_joint_type.SelectedItem or "").strip()
-
-        # Thu thập các bands của Duct
-        duct_bands = []
-        for row_ctrl in self.duct_band_rows:
-            l_val = ui_text(row_ctrl["len"].Text or "").strip() if row_ctrl["len"] else ""
-            rem_val = ui_text(row_ctrl["rem"].Text or "").strip() if row_ctrl["rem"] else ""
-            j_val = ui_text(row_ctrl["joint"].Text or "").strip() if row_ctrl["joint"] else ""
-            th_val = ui_text(row_ctrl["thick"].Text or "").strip() if row_ctrl["thick"] else ""
-            m_val = ui_text(row_ctrl["mat"].Text or "").strip() if row_ctrl["mat"] else ""
-
-            matched_b = row_ctrl.get("matched_band")
-            init_vals = row_ctrl.get("_initial_text") or {}
-            is_modified = (
-                l_val != init_vals.get("len", "") or
-                rem_val != init_vals.get("rem", "") or
-                j_val != init_vals.get("joint", "") or
-                th_val != init_vals.get("thick", "") or
-                m_val != init_vals.get("mat", "")
-            )
-
-            has_user_input = bool(l_val or rem_val or j_val or th_val or m_val)
-
-            should_emit = False
-            if has_user_input:
-                should_emit = True
-            elif matched_b and not is_modified:
-                should_emit = True
-
-            if should_emit:
-                base_b = copy.deepcopy(matched_b or {})
-                base_b["shape"] = row_ctrl["shape"]
-                base_b["min_val"] = row_ctrl["min_val"]
-                base_b["max_val"] = row_ctrl["max_val"]
-                if is_modified or has_user_input:
-                    base_b["standard_length_mm"] = l_val if l_val else None
-                    base_b["min_remainder_mm"] = rem_val if rem_val else None
-                    base_b["joint_type"] = j_val
-                    base_b["sheet_thickness"] = th_val
-                    base_b["material"] = m_val
-                if "item_code" not in base_b:
-                    base_b["item_code"] = ""
-                if "unit" not in base_b:
-                    base_b["unit"] = ""
-                duct_bands.append(base_b)
-
-        if hasattr(self, "_unmatched_duct_bands") and self._unmatched_duct_bands:
-            duct_bands.extend(copy.deepcopy(self._unmatched_duct_bands))
-
-        loaded_raw = getattr(self, "loaded_raw_cfg", {})
-        raw_qs = loaded_raw.get("quantity_setup") if isinstance(loaded_raw, dict) else None
-
-        if isinstance(raw_qs, dict):
-            loaded_qs = copy.deepcopy(raw_qs)
-        else:
-            loaded_qs = {}
-
-        # Thu thập 4 bảng và 3 dict của Duct
-        if callable(getattr(self, "_save_editor_to_selected_row", None)):
-            for key in mep_quantity_setup.DUCT_TABLE_KEYS:
-                self._save_editor_to_selected_row(key)
-        if callable(getattr(self, "_collect_duct_dicts_from_ui", None)):
-            self._collect_duct_dicts_from_ui()
-
-        user_entered_duct = bool(
-            ui_text(self.txt_duct_std_len.Text or "").strip() or ui_text(self.txt_duct_min_rem.Text or "").strip() or
-            dj_type or ui_text(self.txt_duct_sheet_thick.Text or "").strip() or ui_text(self.txt_duct_item_code.Text or "").strip() or
-            ui_text(self.txt_duct_unit.Text or "").strip() or ui_text(self.txt_duct_basis_note.Text or "").strip() or duct_bands
-        )
         raw_duct = raw_qs.get("duct") if isinstance(raw_qs, dict) else None
-        if raw_duct is not None and not isinstance(raw_duct, dict) and not user_entered_duct:
+        if raw_duct is not None and not isinstance(raw_duct, dict):
+            # Malformed legacy section: keep it; DuctConfigEditor.collect reports it.
             loaded_qs["duct"] = copy.deepcopy(raw_duct)
         else:
             d_sec = copy.deepcopy(raw_duct) if isinstance(raw_duct, dict) else {}
-            d_sec.update({
-                "standard_length_mm": ui_text(self.txt_duct_std_len.Text or "").strip(),
-                "min_remainder_mm": ui_text(self.txt_duct_min_rem.Text or "").strip(),
-                "joint_type": dj_type,
-                "sheet_thickness": ui_text(self.txt_duct_sheet_thick.Text or "").strip(),
-                "item_code": ui_text(self.txt_duct_item_code.Text or "").strip(),
-                "unit": ui_text(self.txt_duct_unit.Text or "").strip(),
-                "basis_note": ui_text(self.txt_duct_basis_note.Text or "").strip(),
-                "bands": self._raw_duct_bands if (getattr(self, "_malformed_duct_bands", False) and not duct_bands) else duct_bands,
-            })
+            malformed = getattr(self, "_raw_duct_malformed", {})
             for key in mep_quantity_setup.DUCT_TABLE_KEYS:
-                if getattr(self, "_raw_duct_malformed", {}).get(key) is not None and not getattr(self, "_table_user_modified", {}).get(key, False):
-                    d_sec[key] = copy.deepcopy(self._raw_duct_malformed[key])
+                if malformed.get(key) is not None and not self._table_user_modified.get(key, False):
+                    d_sec[key] = copy.deepcopy(malformed[key])
                 elif key in self.duct_tables:
                     d_sec[key] = copy.deepcopy(self.duct_tables[key])
             for key in mep_quantity_setup.DUCT_DICT_KEYS:
-                if getattr(self, "_raw_duct_malformed", {}).get(key) is not None and not getattr(self, "_dict_user_modified", {}).get(key, False):
-                    d_sec[key] = copy.deepcopy(self._raw_duct_malformed[key])
+                if malformed.get(key) is not None and not self._dict_user_modified.get(key, False):
+                    d_sec[key] = copy.deepcopy(malformed[key])
                 elif key in self.duct_dicts:
                     d_sec[key] = copy.deepcopy(self.duct_dicts[key])
             if isinstance(d_sec.get("support_setup"), dict):
                 d_sec["support_setup"]["size_basis"] = "width"
+            for key in mep_quantity_setup.LEGACY_DUCT_KEYS:
+                d_sec.pop(key, None)
             loaded_qs["duct"] = d_sec
 
-        raw_tray = raw_qs.get("tray") if isinstance(raw_qs, dict) else None
-        if raw_tray is not None:
-            loaded_qs["tray"] = copy.deepcopy(raw_tray)
-
         res["quantity_setup"] = loaded_qs
-
-        # Các thiết lập công cụ đã ẩn: không ghi đè bằng giá trị UI/default
-        raw = getattr(self, "loaded_raw_cfg", {})
-        if isinstance(raw, dict):
-            for key in ("duct_hanger", "round_duct_hanger", "duct_spacing_mm",
-                        "duct_spacing_small_mm", "duct_spacing_med_mm", "duct_spacing_large_mm",
-                        "duct_rod_small", "duct_rod_med", "duct_rod_large",
-                        "duct_fitting_offset_mm", "duct_clearance_width_mm", "duct_fit_insulation"):
-                if key in raw:
-                    res[key] = copy.deepcopy(raw[key])
-
-        if hasattr(self, "duct_config_editor"):
-            res = self.duct_config_editor.collect(res)
-
-        # Thu thập từ 3 hệ thống nước
-        if hasattr(self, "water_editors") and self.water_editors:
-            for sys_key, ed in self.water_editors.items():
-                res = ed.collect(res)
+        res = self.duct_config_editor.collect(res)
+        for sys_key, ed in self.water_editors.items():
+            res = ed.collect(res)
+        # Classification last: it writes into the fabrication rules and water systems built above.
+        res = self.system_editor.collect(res)
+        self._store_basis()
+        duct = res.get("quantity_setup", {}).get("duct")
+        if isinstance(duct, dict):
+            duct.setdefault("fabrication_rules", {})[mep_setup_checks.BASIS_KEY] = copy.deepcopy(self.setup_basis)
 
         # Cung cấp giá trị cho các khóa phẳng kế thừa (legacy keys) cho downstream tools
         res = water_material_rules.populate_legacy_keys_from_water(res)
@@ -1020,6 +906,7 @@ class MepConfigWindow(forms.WPFWindow):
 
             data = water_material_rules.migrate_legacy_settings(data)
             self._apply_dict_to_ui(data)
+            self._refresh_status()
 
             if "quantity_setup" in data:
                 qs = data.get("quantity_setup")
@@ -1045,6 +932,67 @@ class MepConfigWindow(forms.WPFWindow):
         except Exception as ex:
             forms.alert("Lỗi khi xuất file JSON: {}".format(ex), title="Pykhang MEP Config")
 
+    # ------------------------------------------------------------------ P6: Excel
+    def _support_label_for(self, row):
+        """Label of the Family chosen for a duct support band, as listed in the step combo."""
+        uid = (row.get("support_family") or {}).get("symbol_unique_id")
+        for label, choice in self._support_family_choices.items():
+            if uid and choice.get("symbol_unique_id") == uid:
+                return label
+        return mep_quantity_setup.support_family_label(row)
+
+    def _excel_context(self):
+        editor = self.duct_config_editor
+        return {
+            "duct_types": dict((label, entry) for label, entry in editor.type_choices.items()
+                               if isinstance(entry, dict) and entry.get("duct_type_unique_id")),
+            "duct_type_label": editor._type_label,
+            "support_families": self._support_family_choices,
+            "support_label": self._support_label_for,
+            "mechanical_system_types": self.inventory.get("mechanical_system_types") or [],
+            "piping_system_types": self.inventory.get("piping_system_types") or [],
+            "step_titles": self._step_titles(),
+        }
+
+    def on_export_excel(self, sender, args):
+        try:
+            cfg = self._collect_ui_to_dict()
+            path = forms.save_file(file_ext="xlsx", default_name="Pykhang_MEP_Setting.xlsx",
+                                   title="Xuất thiết lập MEP Setting ra Excel")
+            if not path:
+                return
+            tables = mep_setting_excel.to_tables(cfg, self._excel_context())
+            xlsx_tables.write(path, tables)
+            self._alert(u"Đã xuất {} sheet ra:\n{}\n\nSửa trong Excel rồi bấm 'Nhập Excel' để nạp lại.".format(
+                len(tables), path))
+        except Exception as ex:
+            self._alert(u"Không xuất được Excel (file có đang mở không?):\n{}".format(ex))
+
+    def on_import_excel(self, sender, args):
+        try:
+            path = forms.pick_file(file_ext="xlsx", title="Chọn file Excel thiết lập MEP Setting")
+            if not path:
+                return
+            tables = xlsx_tables.read(path)
+            known = [name for name, _h, _r, _w in mep_setting_excel.to_tables({}, self._excel_context())]
+            present = [name for name in known if name in tables]
+            if not present:
+                self._alert(u"File không có sheet nào của MEP Setting (cần xuất bằng nút 'Xuất Excel').")
+                return
+            cfg, errors = mep_setting_excel.from_tables(self._collect_ui_to_dict(), tables, self._excel_context())
+            msg = u"Sẽ thay {} bảng theo file:\n  {}".format(len(present), u"\n  ".join(present))
+            if errors:
+                msg += u"\n\n{} dòng lỗi bị bỏ qua:\n".format(len(errors)) + u"\n".join(errors[:15])
+                if len(errors) > 15:
+                    msg += u"\n..."
+            msg += u"\n\nÁp dụng lên cửa sổ? (chưa ghi vào dự án cho tới khi bấm Lưu)"
+            if not self._confirm(msg, title="Nhập Excel"):
+                return
+            self._apply_dict_to_ui(cfg)
+            self._refresh_status()
+        except Exception as ex:
+            self._alert(u"Không nhập được file Excel:\n{}".format(ex))
+
     def on_drag_window(self, sender, args):
         try:
             self.DragMove()
@@ -1054,10 +1002,10 @@ class MepConfigWindow(forms.WPFWindow):
     def on_key_down(self, sender, args):
         try:
             from System.Windows.Input import Key
+            # Enter is left to the focused control (TextBox/DataGrid); saving
+            # needs an explicit click on Lưu so a stray Enter cannot close the dialog.
             if args.Key == Key.Escape:
                 self.on_cancel(sender, args)
-            elif args.Key == Key.Return or args.Key == Key.Enter:
-                self.on_ok(sender, args)
         except Exception:
             pass
 
@@ -1069,6 +1017,20 @@ class MepConfigWindow(forms.WPFWindow):
             self.alert_fn(msg, title=title)
         else:
             forms.alert(msg, title=title)
+
+    def _confirm(self, msg, title="Pykhang MEP Config"):
+        if getattr(self, "confirm_fn", None) is not None:
+            return self.confirm_fn(msg, title=title)
+        return bool(forms.alert(msg, title=title, yes=True, no=True))
+
+    def _confirm_incomplete(self, cfg):
+        """Saving an unfinished setup is allowed; show what is still missing first."""
+        self._refresh_status(cfg)
+        lines = mep_setup_checks.summary_lines(getattr(self, "step_results", {}), self._step_titles())
+        if not lines:
+            return True
+        return self._confirm(u"Thiết lập chưa đủ ở các bước:\n" + u"\n".join(lines)
+                             + u"\n\nCác lệnh dùng MEP Setting sẽ cảnh báo khi gặp phần còn thiếu.\nVẫn lưu?")
 
     def on_ok(self, sender, args):
         try:
@@ -1083,6 +1045,8 @@ class MepConfigWindow(forms.WPFWindow):
             if not is_water_valid:
                 self._alert("Cấu hình quy cách hệ nước chưa hợp lệ:\n• " + "\n• ".join(water_errors), title="Pykhang MEP Config")
                 return
+            if not self._confirm_incomplete(copy.deepcopy(cfg)):
+                return
 
             # Chuẩn hóa dữ liệu quy cách
             cfg["quantity_setup"] = mep_quantity_setup.normalize_quantity_setup(q_setup)
@@ -1090,6 +1054,8 @@ class MepConfigWindow(forms.WPFWindow):
             project_specs = copy.deepcopy(to_save['quantity_setup']['duct']['fabrication_rules'])
             to_save['quantity_setup']['duct']['fabrication_rules'].pop('connection_matrix', None)
             to_save['quantity_setup']['duct']['fabrication_rules'].pop('order_rules', None)
+            to_save['quantity_setup']['duct']['fabrication_rules'].pop('system_types', None)
+            to_save['quantity_setup']['duct']['fabrication_rules'].pop('setup_basis', None)
             from duct_type_rules import strip_project_types
             strip_project_types(to_save)
 
@@ -1193,7 +1159,7 @@ def main():
         forms.alert('Một số Family REE chưa nạp được:\n' + '\n'.join('{}: {}'.format(*e) for e in library_result['errors']), title='Pykhang — Thư viện REE')
     support_symbols = {
         role: collect_support_symbols(role=role)
-        for role in ('duct', 'round_duct')
+        for role in ('duct', 'round_duct', 'pipe')
     }
     pipe_insul_types = collect_pipe_insulation_types()
     duct_insul_types = collect_duct_insulation_types()

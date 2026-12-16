@@ -767,10 +767,23 @@ class FanOptionsWindow(forms.WPFWindow):
 
 
 class FanFailuresPreprocessor(DB.IFailuresPreprocessor):
-    """FailuresPreprocessor cho giao dịch đặt quạt: bất kỳ lỗi (Error) nào cũng kích hoạt RollBack."""
+    """FailuresPreprocessor cho giao dịch đặt quạt: bất kỳ lỗi (Error) nào cũng kích hoạt RollBack.
+
+    Ghi lại câu lỗi của Revit vào `errors` để báo cáo nói được vì sao quạt không đặt được."""
+    def __init__(self):
+        self.errors = []
+
     def PreprocessFailures(self, failuresAccessor):
         msgs = failuresAccessor.GetFailureMessages()
-        if any(m.GetSeverity() == DB.FailureSeverity.Error for m in msgs):
+        errs = [m for m in msgs if m.GetSeverity() == DB.FailureSeverity.Error]
+        if errs:
+            for m in errs:
+                try:
+                    text = m.GetDescriptionText()
+                except Exception:
+                    text = None
+                if text and text not in self.errors:
+                    self.errors.append(text)
             return DB.FailureProcessingResult.ProceedWithRollBack
         failuresAccessor.DeleteAllWarnings()
         return DB.FailureProcessingResult.Continue
@@ -844,13 +857,16 @@ def _run_fan_transactions(doc, duct, pick_pt, fan_sym, canvas_sym, align_mode, c
         st = t.Start()
         if st != TS.Started:
             raise RuntimeError("Transaction.Start trả về {}".format(st))
-        _apply_failure_options(t, FanFailuresPreprocessor())  # Start resets options: apply AFTER it
+        failures = FanFailuresPreprocessor()
+        _apply_failure_options(t, failures)  # Start resets options: apply AFTER it
         res = execute_place_fan_on_duct(
             doc, duct, pick_pt, fan_sym, canvas_sym, align_mode=align_mode
         )
         st = t.Commit()
         if st != TS.Committed:
-            raise RuntimeError("Transaction.Commit không thành công: {}".format(st))
+            why = u"; ".join(u" ".join(msg.split()) for msg in failures.errors)
+            raise RuntimeError(u"Transaction.Commit không thành công: {}{}".format(
+                st, u" ({})".format(why) if why else u""))
         # Post-Commit: re-read elements and verify all four links before the group is assimilated.
         _verify_committed_chain(doc, res)
         st = tg.Assimilate()
@@ -888,12 +904,12 @@ def _run_fan_transactions(doc, duct, pick_pt, fan_sym, canvas_sym, align_mode, c
     if outcome == "committed" and isinstance(res, dict) and all(
         key in res for key in ("fan_inst", "canvas1_inst", "canvas2_inst", "transition_links")
     ):
-        transition_ids = [str(item["fitting"].Id.IntegerValue) for item in res.get("transition_links", [])]
+        transition_ids = [str(conn_utils.get_id_val(item["fitting"].Id)) for item in res.get("transition_links", [])]
         notes.append(
             "Fan ID={}; Canvas IDs={},{}; Transition IDs={}; Canvas thực tế={:.1f} mm".format(
-                res["fan_inst"].Id.IntegerValue,
-                res["canvas1_inst"].Id.IntegerValue,
-                res["canvas2_inst"].Id.IntegerValue,
+                conn_utils.get_id_val(res["fan_inst"].Id),
+                conn_utils.get_id_val(res["canvas1_inst"].Id),
+                conn_utils.get_id_val(res["canvas2_inst"].Id),
                 ",".join(transition_ids),
                 res.get("canvas_length_mm", 0.0),
             )

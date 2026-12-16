@@ -1,0 +1,8 @@
+title: "Kiểm tra\nmodel"
+tooltip: >-
+  Chấm điểm sức khoẻ model 0-100: warning, CAD Import, Link/Grid/Level chưa Pin, View và Template thừa,
+  đối tượng Purge được, cùng các lỗi MEP (đầu ống hở, phụ kiện hở, ống không thuộc hệ, đoạn ống rác).
+  Chọn / cô lập / Pin / xoá ngay trong bảng, so với lần quét trước và xuất Excel.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

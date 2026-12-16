@@ -1,0 +1,9 @@
+# This is a Revit shared parameter file.
+# Do not edit manually.
+*META	VERSION	MINVERSION
+META	2	1
+*GROUP	ID	NAME
+GROUP	1	Pykhang HVAC
+*PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE	DESCRIPTION	USERMODIFIABLE	HIDEWHENNOVALUE
+PARAM	a78bf30d-c800-511d-bc13-785b9ff93031	10_EQ Name	TEXT		1	1	Ten thiet bi (quat/AHU) cua tuyen ong gio	1	0
+PARAM	74ae712e-4d92-5c14-86e2-3becdd010d1a	10_STT	TEXT		1	1	STT don dat hang ong gio	1	0

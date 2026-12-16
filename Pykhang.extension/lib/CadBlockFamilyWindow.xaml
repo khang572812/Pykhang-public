@@ -1,0 +1,160 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · CAD Block → Family"
+        Width="780" Height="700"
+        MinWidth="660" MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9"
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Background="#181825" CornerRadius="7,7,0,0" MouseLeftButtonDown="header_drag">
+                <Grid Margin="14,0,4,0">
+                    <TextBlock Text="PYKHANG · CAD Block → Family" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    <Button Content="×" HorizontalAlignment="Right"
+                            Style="{DynamicResource HeaderCloseButtonStyle}" Click="cancel_click"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="16,12,16,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 1. CAD source -->
+                <Border Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="1. BẢN VẼ CAD &amp; DANH SÁCH BLOCK" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="75"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Bản vẽ CAD" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                            <ComboBox x:Name="cb_cad" Grid.Column="1" Height="28" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="2" Content="Quét cả bản vẽ" Height="28" Margin="0,0,6,0"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="scan_all_click"/>
+                            <Button Grid.Column="3" Content="Quét vùng..." Height="28"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="scan_box_click"/>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="75"/>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Tìm" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                            <TextBox x:Name="tb_search" Grid.Column="1" Height="24" Style="{DynamicResource DarkTextBox}"
+                                     ToolTip="Lọc theo tên block hoặc layer"/>
+                            <TextBlock x:Name="lbl_scan_status" Grid.Column="2" Margin="10,0,6,0" Text="Chưa quét dữ liệu CAD."
+                                       Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="3" Content="Chọn hết" Height="24" Margin="0,0,6,0"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="select_all_click"/>
+                            <Button Grid.Column="4" Content="Bỏ chọn" Height="24"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="clear_all_click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Block table -->
+                <DataGrid x:Name="dg_blocks" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="False" SelectionMode="Single" HeadersVisibility="Column"
+                          Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D"
+                          AlternatingRowBackground="#252538" BorderBrush="#313346" BorderThickness="1"
+                          HorizontalGridLinesBrush="#2B2D3C" VerticalGridLinesBrush="#2B2D3C"
+                          RowHeight="28" ColumnHeaderHeight="30" Margin="0,0,0,10">
+                    <DataGrid.Columns>
+                        <DataGridCheckBoxColumn Header="Đặt" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
+                        <DataGridTextColumn Header="Tên block" Binding="{Binding BlockName}" IsReadOnly="True" Width="*"/>
+                        <DataGridTextColumn Header="Lớp CAD (Layer)" Binding="{Binding LayerName}" IsReadOnly="True" Width="160"/>
+                        <DataGridTextColumn Header="Số lượng" Binding="{Binding Count}" IsReadOnly="True" Width="70"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 3. Placement -->
+                <Border Grid.Row="2" Background="#252538" CornerRadius="6" BorderBrush="#313346" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="2. CÁCH ĐẶT" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="95"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="34"/>
+                            </Grid.RowDefinitions>
+
+                            <RadioButton x:Name="rb_level" Grid.Row="0" Content="Theo Level" GroupName="mode" IsChecked="True"
+                                         VerticalAlignment="Center" Foreground="#E2E8F0" Checked="mode_changed"/>
+                            <ComboBox x:Name="cb_level" Grid.Row="0" Grid.Column="1" Height="26" VerticalContentAlignment="Center"/>
+
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="Cao độ (mm)" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                            <TextBox x:Name="tb_offset" Grid.Row="0" Grid.Column="4" Height="26" Style="{DynamicResource DarkTextBox}" Text="0"
+                                     ToolTip="Theo Level: cao độ so với Level. Theo mặt: Offset from Host. Dưới trần/sàn: khoảng hạ xuống dưới mặt tìm được (0 = sát mặt)."/>
+
+                            <RadioButton x:Name="rb_face" Grid.Row="1" Content="Theo mặt host" GroupName="mode"
+                                         VerticalAlignment="Center" Foreground="#E2E8F0" Checked="mode_changed"
+                                         ToolTip="Dùng cho family Face-based (đèn, sprinkler, ... trên trần)."/>
+                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="btn_face" Content="Chọn mặt..." Height="26" Padding="10,0"
+                                        Style="{DynamicResource SecondaryButtonStyle}" Click="pick_face_click"/>
+                                <TextBlock x:Name="lbl_face" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="11"/>
+                            </StackPanel>
+
+                            <RadioButton x:Name="rb_overhead" Grid.Row="2" Content="Dưới trần / sàn" GroupName="mode"
+                                         VerticalAlignment="Center" Foreground="#E2E8F0" Checked="mode_changed"
+                                         ToolTip="Mỗi vị trí tự dò mặt phía trên (file hiện tại và Revit Link) từ Level đã chọn. Family Face-based gắn lên mặt đó; family thường đặt theo Level ở cao độ mặt trừ khoảng hạ."/>
+                            <ComboBox x:Name="cb_overhead" Grid.Row="2" Grid.Column="1" Height="26" VerticalContentAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="2" Text="Dò theo view 3D đang mở hoặc {3D}"
+                                       VerticalAlignment="Center" Foreground="#94A3B8" FontSize="11"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="3" Background="#111827" CornerRadius="5" Padding="10,7">
+                    <TextBlock x:Name="lbl_preview" Foreground="#38BDF8" FontSize="11.5" TextWrapping="Wrap"
+                               Text="Tick block cần đặt và chọn Family : Type ở cột cuối của dòng đó. Family xoay/lật theo block; vị trí đã có cùng family sẽ bỏ qua."/>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="2" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Đóng" Width="84" Margin="0,0,8,0" IsCancel="True"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="cancel_click"/>
+                    <Button Content="Đặt Family" MinWidth="124" IsDefault="True"
+                            Style="{DynamicResource PrimaryButtonStyle}" Click="build_click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

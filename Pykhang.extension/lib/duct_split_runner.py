@@ -12,6 +12,29 @@ import duct_stock_planner as stock_planning
 import duct_split_taps as tap_guard
 import duct_split_virtual as virtual_seams
 import duct_split_batch as batch_guard
+from duct_equipment_name import PARAM_NAME as EQ_NAME_PARAM
+
+
+def _eq_name(element):
+    """Host 10_EQ Name text, or '' when the parameter is missing or empty."""
+    matches = list(element.GetParameters(EQ_NAME_PARAM))
+    if len(matches) != 1 or matches[0].StorageType != DB.StorageType.String:
+        return ''
+    return (matches[0].AsString() or '').strip()
+
+
+def _copy_eq_name(elements, value):
+    """New segments and Unions inherit the host equipment name (skip where unbound)."""
+    if not value:
+        return
+    for element in elements:
+        matches = list(element.GetParameters(EQ_NAME_PARAM))
+        if len(matches) != 1 or matches[0].StorageType != DB.StorageType.String:
+            continue
+        if (matches[0].AsString() or '') != value:
+            if matches[0].IsReadOnly:
+                raise ValueError('Không ghi được {} cho đốt/Union mới.'.format(EQ_NAME_PARAM))
+            matches[0].Set(value)
 
 
 def _size(duct):
@@ -52,7 +75,11 @@ def build_plan(doc, duct, options, mep_config):
         shape, size, dimensions = _size(duct)
         method = options.get('method', 'matrix')
         specs = mep_config.get('quantity_setup', {}).get('duct', {}).get('fabrication_rules', {})
-        if method == 'matrix' and specs.get('connection_matrix', {}).get('enabled'):
+        # Rectangular ducts always follow the project joint matrix; round ducts keep the
+        # older band table until round fabrication rules exist.
+        if method == 'matrix' and shape == 'rect':
+            if not isinstance(specs.get('connection_matrix'), dict):
+                raise ValueError('Dự án chưa có Ma trận nối: thiết lập ở MEP Setting → Ống gió → Ma trận nối.')
             item.update(shape=shape, size_mm=size, dimensions=dimensions,
                         total_mm=feet_to_mm(curve.Length), start=ends[0], end=ends[1],
                         type_id=duct.GetTypeId(), system_type_id=duct.get_Parameter(DB.BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM).AsElementId())
@@ -172,6 +199,7 @@ def apply_plan(doc, item, keep_coupling=True):
     insulation = _coatings(doc, duct.Id, DuctInsulation)
     lining = _coatings(doc, duct.Id, DuctLining)
     external = _end_connections(duct)
+    eq_name = _eq_name(duct)
     direction = (item['end']-item['start']).Normalize()
     distances, current = [], 0.0
     span = item['mapping']['span_mm'] if matrix_mode else 0.0
@@ -252,6 +280,7 @@ def apply_plan(doc, item, keep_coupling=True):
             if p_system.IsReadOnly:
                 raise ValueError('System Type của đốt mới không ghi được.')
             p_system.Set(item['system_type_id'])
+    _copy_eq_name(hosts + [doc.GetElement(DB.ElementId(i)) for i in union_ids], eq_name)
     doc.Regenerate()
     for e in hosts:
         c = e.Location.Curve

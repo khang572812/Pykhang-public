@@ -36,6 +36,11 @@ def system_config(payload, system_key):
     systems = payload.get('water_systems', payload)
     if not isinstance(systems, dict):
         raise ValueError('MEP Config: water_systems không hợp lệ.')
+    if system_key not in systems and 'plumbing' in systems:
+        # Project saved before the CTN split: serve Cấp nước / Thoát nước from the old CTN block.
+        legacy = systems.get('plumbing')
+        if system_key in ('water_supply', 'drainage') and isinstance(legacy, dict):
+            return copy.deepcopy(legacy)
     config = systems.get(system_key)
     if config is not None and not isinstance(config, dict):
         raise ValueError('MEP Config: cấu hình hệ không hợp lệ.')

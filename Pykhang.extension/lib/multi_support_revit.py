@@ -12,6 +12,7 @@ from Autodesk.Revit.DB.ExtensibleStorage import Schema, SchemaBuilder, Entity, A
 from unit_converter import mm_to_feet, feet_to_mm
 from duct_joint_json import dumps_ascii
 import multi_support as geometry
+import pk_resources
 
 FRAME_FAMILY = 'REE_MultiSupport_U'
 CLAMP_FAMILY = 'REE_Ubolt'
@@ -27,13 +28,13 @@ LEGACY_FAMILIES = {
     'Pykhang_ChillerFoam_Square': FOAM_SQUARE_FAMILY,
 }
 SCHEMA_ID = '667f84bf-dac6-49ef-8b70-2cd06fb2a6b5'
-ASSET_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Pykhang.tab', 'GEN.panel', 'Support.pushbutton'))
-FRAME_PATH = os.path.join(ASSET_DIR, 'multi_family', FRAME_FAMILY + '.rfa')
-FRAME_PATH_V = os.path.join(ASSET_DIR, 'multi_family', FRAME_CHILLER_V + '.rfa')
-FRAME_PATH_U = os.path.join(ASSET_DIR, 'multi_family', FRAME_CHILLER_U + '.rfa')
-CLAMP_PATH = os.path.join(ASSET_DIR, 'family', CLAMP_FAMILY + '.rfa')
-FOAM_ROUND_PATH = os.path.join(ASSET_DIR, 'family', FOAM_ROUND_FAMILY + '.rfa')
-FOAM_SQUARE_PATH = os.path.join(ASSET_DIR, 'family', FOAM_SQUARE_FAMILY + '.rfa')
+FRAME_DIR = pk_resources.MULTI_SUPPORT_FAMILY_DIR
+FRAME_PATH = pk_resources.family_path(FRAME_DIR, FRAME_FAMILY)
+FRAME_PATH_V = pk_resources.family_path(FRAME_DIR, FRAME_CHILLER_V)
+FRAME_PATH_U = pk_resources.family_path(FRAME_DIR, FRAME_CHILLER_U)
+CLAMP_PATH = pk_resources.family_path(FRAME_DIR, CLAMP_FAMILY)
+FOAM_ROUND_PATH = pk_resources.family_path(FRAME_DIR, FOAM_ROUND_FAMILY)
+FOAM_SQUARE_PATH = pk_resources.family_path(FRAME_DIR, FOAM_SQUARE_FAMILY)
 
 
 def _schema(create=False):
@@ -206,8 +207,7 @@ def _canonical_family_name(name):
 
 def _family_path(family):
     family = _canonical_family_name(family)
-    folder = 'family' if family.startswith('REE_ChillerFoam_') or family == CLAMP_FAMILY else 'multi_family'
-    return os.path.join(ASSET_DIR, folder, family + '.rfa')
+    return pk_resources.family_path(FRAME_DIR, family)
 
 
 def prepare(doc, sources, options, group_id=None):
@@ -873,9 +873,9 @@ def execute(doc, prepared, update=False):
         for job in prepared:
             plan, options = job['plan'], job['options']
             frame_fam = options.get('frame_family', FRAME_FAMILY)
-            frame_path = options.get('frame_path', os.path.join(ASSET_DIR, 'multi_family', frame_fam + '.rfa'))
+            frame_path = options.get('frame_path', pk_resources.family_path(FRAME_DIR, frame_fam))
             frame = _symbol(doc, frame_fam, frame_path, options.get('frame_uid'))
-            clamp = _symbol(doc, CLAMP_FAMILY, os.path.join(ASSET_DIR,'family',CLAMP_FAMILY+'.rfa'), options.get('clamp_uid')) if options.get('clamps') else None
+            clamp = _symbol(doc, CLAMP_FAMILY, CLAMP_PATH, options.get('clamp_uid')) if options.get('clamps') else None
             foam_fam = None
             foam_path = None
             if options.get('chiller_mode'):

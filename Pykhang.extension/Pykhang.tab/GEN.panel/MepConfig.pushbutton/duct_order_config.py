@@ -5,11 +5,7 @@ import copy
 import duct_order_rules
 
 text = type(u'')
-MODE_LABELS = {'mitered':'Co vuông / Turning vanes','radius':'Co cong có bán kính trong',
-               'neck':'Nối chân chữ nhật (CNNC)',
-               'exclude':'Loại riêng phụ kiện khỏi đơn','pending':'Chờ bổ sung ánh xạ'}
-POLICY_LABELS = {'ask':'Hỏi khi gặp nhiều cấp EI','per_element':'Chọn riêng từng phụ kiện',
-                 'highest':'Lấy EI cao hơn','parameter':'Đọc parameter EI phụ kiện'}
+from duct_order_rules import MODE_LABELS, POLICY_LABELS  # noqa: F401
 
 
 class OrderConfigEditor(object):
@@ -61,6 +57,13 @@ class OrderConfigEditor(object):
             grid.Columns.Add(col)
         for entry in self.raw['mappings']:
             self._append(entry)
+        # List every loaded duct-fitting Family the order has no rule for yet, as
+        # "Chờ bổ sung ánh xạ" (one row per Family, Type '*'), so none is forgotten.
+        known=set(e.get('family') for e in self.raw['mappings'])
+        labels=(getattr(self.window,'inventory',None) or {}).get('duct_fittings') or []
+        for family in sorted(set(label.partition(' : ')[0] for label in labels)):
+            if family and family not in known:
+                self._append(dict(family=family,type_name='*',mode='pending'))
         grid.ItemsSource=self.table.DefaultView
         self.ei_table=DataTable('duct_order_element_ei')
         for name in ('uid','label','ei'):
@@ -142,13 +145,18 @@ class OrderConfigEditor(object):
             raise ValueError('Hãy hoàn tất ô ánh xạ xuất đơn đang nhập.')
         result=copy.deepcopy(self.raw)
         policy=self.find('orderEiPolicy').SelectedItem
-        result['mixed_ei_policy']=next(k for k,v in POLICY_LABELS.items() if v==policy)
+        result['mixed_ei_policy']=next((k for k,v in POLICY_LABELS.items() if v==policy),None)
+        if result['mixed_ei_policy'] is None:
+            raise ValueError('Hãy chọn cách xử lý "Phụ kiện nối nhiều cấp EI" trong phần xuất đơn.')
         result['ei_parameter']=self.find('orderEiParameter').Text.strip()
         result['mitered_measure']='shoulder' if self.find('orderMiteredMeasure').SelectedIndex==1 else 'blank'
         result['mappings']=[]
         for row in self.table.Rows:
             entry={c.ColumnName:text(row[c.ColumnName]).strip() for c in self.table.Columns}
-            entry['mode']=next(k for k,v in MODE_LABELS.items() if v==entry['mode'])
+            mode=next((k for k,v in MODE_LABELS.items() if v==entry['mode']),None)
+            if mode is None:
+                raise ValueError('Hãy chọn "Cách xử lý" cho ánh xạ xuất đơn: {} : {}'.format(entry['family'],entry['type_name']))
+            entry['mode']=mode
             entry['code']=entry['code'].upper()
             result['mappings'].append(entry)
         grid=self.find('orderEiOverrides')

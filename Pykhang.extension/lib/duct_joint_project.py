@@ -20,6 +20,11 @@ PARAMETERS = [('PK_DuctPieceId', 'text'), ('PK_JointA', 'text'), ('PK_JointB', '
               ('PK_FabricationStatus', 'text')]
 
 
+# Optional project keys stored next to ordinary / fire / connection_matrix.
+PROJECT_KEYS = ('type_classification_enabled', 'wrapping_rules', 'order_rules', 'system_types', 'setup_basis',
+                'spec_groups', 'duct_type_groups')
+
+
 def _schema(identifier, name, create=False):
     result = Schema.Lookup(Guid(identifier))
     if result is None and create:
@@ -70,15 +75,26 @@ def overlay(doc, cfg):
     if isinstance(specs, dict):
         specs.pop('connection_matrix', None)
         specs.pop('order_rules', None)
+        specs.pop('system_types', None)
+        specs.pop('setup_basis', None)
         from duct_type_rules import strip_project_types
         strip_project_types(cfg)
     if stored is not None:
         specs = duct.setdefault('fabrication_rules', {})
         for key in ('ordinary', 'fire', 'connection_matrix'):
             specs[key] = copy.deepcopy(stored[key])
-        for key in ('type_classification_enabled', 'wrapping_rules', 'order_rules'):
+        for key in PROJECT_KEYS:
             if key in stored:
                 specs[key] = copy.deepcopy(stored[key])
+            elif key in ('spec_groups', 'duct_type_groups'):
+                # The project's rows decide the groups: never keep groups from the machine
+                # settings (or an earlier overlay) next to rows stored before groups existed.
+                specs.pop(key, None)
+    specs = duct.get('fabrication_rules')
+    if isinstance(specs, dict) and (specs.get('ordinary') or specs.get('fire')):
+        # Projects saved before spec groups: rows that named a Duct Type become groups.
+        import duct_spec_groups
+        duct_spec_groups.migrate(specs)
     return cfg
 
 
@@ -87,7 +103,7 @@ def save_project(doc, specs):
     matrix = validate(specs['connection_matrix'])
     payload = dict(ordinary=copy.deepcopy(specs['ordinary']), fire=copy.deepcopy(specs['fire']),
                    connection_matrix=matrix, version=revision(specs, matrix), schema_version=1)
-    for key in ('type_classification_enabled', 'wrapping_rules', 'order_rules'):
+    for key in PROJECT_KEYS:
         if key in specs:
             payload[key] = copy.deepcopy(specs[key])
     with revit.TransactionGroup('[PYKHANG] Quy cách gia công dự án', doc=doc):

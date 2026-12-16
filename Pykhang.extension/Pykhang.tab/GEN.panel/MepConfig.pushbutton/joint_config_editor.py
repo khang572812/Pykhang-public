@@ -19,15 +19,12 @@ class JointConfigEditor(object):
         self.window = window
         self.panel = StackPanel(Margin=Thickness(8))
         host.Content = self.panel
-        self.enabled = CheckBox(Content=u'Dùng ma trận hai đầu để chia đốt và ghi thông tin gia công')
-        self.panel.Children.Add(self.enabled)
-        self.label(u'Lưu theo dự án Revit khi bấm Lưu. L đo từ mặt nối đến mặt nối; kích thước tính bằng mm.')
+        self.label(u'Split Duct luôn chia ống chữ nhật theo ma trận này (ống tròn vẫn theo bảng cũ). Lưu theo dự án '
+                   u'Revit khi bấm Lưu. L đo từ mặt nối đến mặt nối, tính bằng mm; A–B và B–A dùng chung một dòng.')
         self.label(u'Đốt ngắn tối thiểu chung (mm); dòng có L min riêng sẽ dùng giá trị riêng:')
         self.minimum = TextBox(Text='100', Width=100, HorizontalAlignment=__import__('System').Windows.HorizontalAlignment.Left)
         self.minimum.Style = window.FindResource('DarkTextBox')
         self.panel.Children.Add(self.minimum)
-        self.symmetric = CheckBox(Content=u'Cho phép đảo đầu A–B và B–A dùng chung một dòng')
-        self.panel.Children.Add(self.symmetric)
         self.tables, self.grids = {}, {}
         self.make_table('pair_rules', [("a", u'Đầu A'), ('b', u'Đầu B'), ('min_mm', u'L min (trống: chung)'), ('max_mm', u'L max mặt–mặt')])
         self.label(u'Chọn Family/Type có sẵn cho từng mã nối. Công cụ tự kiểm tra kích thước mối nối từ Family khi lập phương án chia đốt.')
@@ -103,8 +100,6 @@ class JointConfigEditor(object):
                 ('C','TDF',1195),('C','V30',1180),('C','V40',1180),('TDC','TDF',1160),
                 ('TDC','V30',1145),('TDC','V40',1145),('TDF','V30',1195),('TDF','V40',1195)]]
             self.raw['mappings'] = [dict(code=c) for c in ('C','TDC','TDF','V30','V40')]
-        self.enabled.IsChecked = bool(self.raw.get('enabled'))
-        self.symmetric.IsChecked = bool(self.raw.get('symmetric'))
         self.minimum.Text = text_type(self.raw.get('minimum_mm',100))
         for key, table in self.tables.items():
             table.Rows.Clear()
@@ -118,7 +113,7 @@ class JointConfigEditor(object):
 
     def collect(self):
         value = copy.deepcopy(self.raw)
-        value.update(enabled=bool(self.enabled.IsChecked), symmetric=bool(self.symmetric.IsChecked), minimum_mm=self.minimum.Text)
+        value.update(minimum_mm=self.minimum.Text)
         for key, table in self.tables.items():
             self.commit(key)
             value[key] = []

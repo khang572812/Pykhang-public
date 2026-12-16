@@ -338,43 +338,287 @@ def _build_flex_with_body(doc, sys_type_id, flex_type_id, level_id, t_start, t_e
     return create(routes[0])
 
 
-def _terminal_flex_target(doc, c_term, sys_type_id, round_duct_type_id, level_id, dia_ft):
-    """Return (connector the flex ends on, reducer or None).
+def _port_size_text(conn):
+    if getattr(conn, "Shape", None) == DB.ConnectorProfileType.Round:
+        return "Ø{:.0f}".format(conn.Radius * 2.0 * 304.8)
+    return "{:.0f}x{:.0f}".format(conn.Width * 304.8, conn.Height * 304.8)
 
-    Same size as the box neck: the neck itself. Otherwise a temporary round duct of the flex size makes
-    Revit build the reducer (Transitions in the duct type's Routing Preferences); the duct is then removed.
+
+def _round_flex_port(doc, conn, sys_type_id, round_duct_type_id, level_id, dia_ft, label):
+    """Return (round connector of the flex size at `conn`, transition fitting or None).
+
+    Round port of the flex size: the port itself. Otherwise (other diameter, or rectangular) a temporary
+    round duct of the flex size makes Revit build the transition (Transitions in the duct type's Routing
+    Preferences); the duct is then removed.
     """
-    if abs(c_term.Radius * 2.0 - dia_ft) <= 1.0 / 304.8:
-        return c_term, None
-    neck_mm = c_term.Radius * 2.0 * 304.8
-    origin = c_term.Origin
+    if (getattr(conn, "Shape", None) == DB.ConnectorProfileType.Round
+            and abs(conn.Radius * 2.0 - dia_ft) <= 1.0 / 304.8):
+        return conn, None
+    port_text = _port_size_text(conn)
+    origin = conn.Origin
+    # Long enough for the transition body (a 400x250 -> Ø250 transition can exceed 300 mm).
     temp = DB.Mechanical.Duct.Create(
         doc, sys_type_id, round_duct_type_id, level_id,
-        origin, origin + c_term.CoordinateSystem.BasisZ * (300.0 / 304.8))
+        origin, origin + conn.CoordinateSystem.BasisZ * (1000.0 / 304.8))
     p_dia = temp.get_Parameter(DB.BuiltInParameter.RBS_CURVE_DIAMETER_PARAM)
     if p_dia and not p_dia.IsReadOnly:
         p_dia.Set(dia_ft)
     doc.Regenerate()
-    try:
-        reducer = doc.Create.NewTransitionFitting(get_closest_connector(temp, origin), c_term)
-    except Exception as exc:
+    c_temp = get_closest_connector(temp, origin)
+    # Revit takes the transition from the first connector's duct type: the existing port's type first
+    # (a rectangular duct type holds the rectangular-to-round transition), then the round duct type.
+    fitting, errors = None, []
+    for first, second in ((conn, c_temp), (c_temp, conn)):
+        try:
+            fitting = doc.Create.NewTransitionFitting(first, second)
+        except Exception as exc:
+            errors.append(str(exc))
+            fitting = None
+        if fitting is not None:
+            break
+    if fitting is None:
         raise ConnectionError(
-            "Không tạo được côn thu từ ống mềm Ø{:.0f} sang cổ miệng gió Ø{:.0f}. "
-            "Kiểm tra Transitions trong Routing Preferences của Duct Type tròn. Chi tiết: {}".format(
-                dia_ft * 304.8, neck_mm, exc))
-    if reducer is None:
-        raise ConnectionError("Revit không tạo được côn thu giữa ống mềm và cổ miệng gió.")
-    reducer_id = reducer.Id
+            "Không tạo được côn từ ống mềm Ø{:.0f} sang {} {}. Kiểm tra Routing Preferences > Transitions "
+            "của Duct Type đầu ống và Duct Type tròn (cần côn {}). Chi tiết: {}".format(
+                dia_ft * 304.8, label, port_text,
+                "vuông-tròn" if getattr(conn, "Shape", None) != DB.ConnectorProfileType.Round else "tròn-tròn",
+                "; ".join(errors) or "Revit trả về None"))
+    fitting_id = fitting.Id
     doc.Regenerate()
     doc.Delete(temp.Id)
     doc.Regenerate()
-    reducer = doc.GetElement(reducer_id)
-    free = revit_utils.get_open_connectors(reducer, domain=DB.Domain.DomainHvac) if reducer is not None else []
-    if (reducer is None or not c_term.IsConnected or len(free) != 1
+    fitting = doc.GetElement(fitting_id)
+    free = revit_utils.get_open_connectors(fitting, domain=DB.Domain.DomainHvac) if fitting is not None else []
+    if (fitting is None or not conn.IsConnected or len(free) != 1
             or free[0].Shape != DB.ConnectorProfileType.Round
             or abs(free[0].Radius * 2.0 - dia_ft) > 1.0 / 304.8):
-        raise ConnectionError("Côn thu không có đầu ra tròn đúng cỡ ống mềm hoặc chưa nối vào miệng gió.")
-    return free[0], reducer
+        raise ConnectionError("Côn thu không có đầu ra tròn đúng cỡ ống mềm hoặc chưa nối vào {}.".format(label))
+    return free[0], fitting
+
+
+def _terminal_flex_target(doc, c_term, sys_type_id, round_duct_type_id, level_id, dia_ft):
+    """Return (connector the flex ends on, reducer or None) at the box neck."""
+    return _round_flex_port(doc, c_term, sys_type_id, round_duct_type_id, level_id, dia_ft, "cổ miệng gió")
+
+
+OPEN_END_PICK_MM = 150.0  # Only a click at the end face; Takeoff needs >= 100 mm from an end anyway.
+
+
+def find_open_end_connector(duct, pick_point, max_mm=OPEN_END_PICK_MM):
+    """Open end connector of `duct` within `max_mm` of the picked point (measured on the duct axis), or None.
+
+    Picking a duct near its free end means "connect the box to this open end" instead of a new Takeoff.
+    """
+    if duct is None or pick_point is None:
+        return None
+    loc = getattr(duct, "Location", None)
+    curve = getattr(loc, "Curve", None)
+    if curve is None:
+        return None
+    proj = curve.Project(pick_point)
+    p_axis = proj.XYZPoint if proj is not None else pick_point
+    best, best_d = None, max_mm / 304.8
+    for conn in revit_utils.get_open_connectors(duct, domain=DB.Domain.DomainHvac):
+        if getattr(conn, "ConnectorType", None) != DB.ConnectorType.End:
+            continue
+        d = conn.Origin.DistanceTo(p_axis)
+        if d <= best_d:
+            best, best_d = conn, d
+    return best
+
+
+def _resolve_flex_and_vcd(doc, flex_type_id, include_vcd, vcd_sym_id):
+    flex_type = doc.GetElement(flex_type_id) if flex_type_id is not None else None
+    if flex_type is None:
+        raise ConnectionError("Không tìm thấy FlexDuctType được chọn.")
+    vcd_sym = None
+    if include_vcd:
+        if vcd_sym_id is None:
+            raise ConnectionError("Đã bật tùy chọn VCD nhưng chưa chọn Family/Type VCD.")
+        vcd_sym = doc.GetElement(vcd_sym_id)
+        if vcd_sym is None or not is_vcd_symbol_candidate(vcd_sym):
+            raise ConnectionError("FamilySymbol được chọn không phải là van điều chỉnh lưu lượng (VCD/Damper) hợp lệ.")
+        if not vcd_sym.IsActive:
+            vcd_sym.Activate()
+            doc.Regenerate()
+    return vcd_sym
+
+
+def _place_vcd(doc, vcd_sym, level_id, c_from, direction, dia_ft, dia_mm):
+    """Place a VCD on `c_from`, aligned along `direction`; return (vcd, outlet connector, span mm)."""
+    vcd_inst = doc.Create.NewFamilyInstance(
+        c_from.Origin, vcd_sym, doc.GetElement(level_id), DB.Structure.StructuralType.NonStructural
+    )
+    if vcd_inst is None:
+        raise ConnectionError("Không thể đặt Family VCD.")
+    _set_vcd_diameter(vcd_inst, dia_ft)
+    doc.Regenerate()
+
+    vcd_conns = revit_utils.get_physical_connectors(vcd_inst, domain=DB.Domain.DomainHvac)
+    if len(vcd_conns) < 2:
+        raise ConnectionError("Family VCD không có đủ 2 cổng kết nối ống gió (DomainHvac).")
+
+    c_vcd_0, c_vcd_1 = vcd_conns[0], vcd_conns[1]
+    for vc in (c_vcd_0, c_vcd_1):
+        if getattr(vc, "Shape", None) != DB.ConnectorProfileType.Round:
+            raise ConnectionError("Family VCD không phải tiết diện tròn (Round); không tương thích với ống mềm tròn.")
+        vc_dia_mm = vc.Radius * 2.0 * 304.8
+        if abs(vc_dia_mm - dia_mm) > 5.0:
+            raise ConnectionError(
+                "Đường kính cổng VCD sau khi gán tham số ({:.1f} mm) không khớp với đường kính yêu cầu ({:.1f} mm).".format(
+                    vc_dia_mm, dia_mm
+                )
+            )
+
+    # Align VCD in 3D along direction and move c_vcd_0 to c_from.Origin
+    _align_vcd_3d_to_stub(doc, vcd_inst, c_vcd_0, c_vcd_1, c_from.Origin, direction)
+
+    c_vcd_in = get_closest_connector(vcd_inst, c_from.Origin)
+    vcd_conns_after = revit_utils.get_physical_connectors(vcd_inst, domain=DB.Domain.DomainHvac)
+    c_vcd_out = [c for c in vcd_conns_after if getattr(c, "Id", None) != getattr(c_vcd_in, "Id", None)][0]
+
+    span_mm = c_vcd_in.Origin.DistanceTo(c_vcd_out.Origin) * 304.8
+    c_from.ConnectTo(c_vcd_in)
+    doc.Regenerate()
+    return vcd_inst, c_vcd_out, span_mm
+
+
+def _flex_to_terminal(doc, c_from, t_start, c_term, sys_type_id, round_duct_type_id, flex_type_id, level_id, dia_ft):
+    """Reducer at the box neck if needed, then the flex from `c_from`; return (flex, reducer, remaining mm)."""
+    c_flex_end_target, reducer = _terminal_flex_target(
+        doc, c_term, sys_type_id, round_duct_type_id, level_id, dia_ft)
+    p_flex_start = c_from.Origin
+    p_flex_end = c_flex_end_target.Origin
+
+    # Endpoint chord is not the flexible route length; Revit uses connector tangents to bend it.
+    remaining_flex_mm = _validate_flex_endpoint_spacing(doc, p_flex_start, p_flex_end)
+
+    # Explicit intermediate vertices keep close/reversed routes from collapsing to a chord.
+    t_end = -c_flex_end_target.CoordinateSystem.BasisZ
+    if t_end.GetLength() < 1e-6:
+        t_end = (p_flex_start - p_flex_end).Normalize()
+
+    routes = _flex_route_candidates(p_flex_start, p_flex_end, t_start, t_end, dia_ft)
+    flex_duct = _build_flex_with_body(doc, sys_type_id, flex_type_id, level_id, t_start, t_end, routes, dia_ft)
+    c_flex_0 = get_closest_connector(flex_duct, p_flex_start)
+    c_flex_1 = get_closest_connector(flex_duct, p_flex_end)
+    if not c_flex_0 or not c_flex_1:
+        raise ConnectionError("Không tìm thấy Connector trên ống mềm vừa tạo.")
+
+    c_from.ConnectTo(c_flex_0)
+    c_flex_end_target.ConnectTo(c_flex_1)
+    doc.Regenerate()
+    return flex_duct, reducer, remaining_flex_mm
+
+
+def _verify_terminal_end(flex_duct, reducer, terminal_inst, after_commit=False):
+    prefix = "Hậu kiểm sau Commit thất bại: " if after_commit else ""
+    if reducer is not None:
+        if not (revit_utils.verify_elements_connected(flex_duct, reducer)
+                and revit_utils.verify_elements_connected(reducer, terminal_inst)):
+            raise ConnectionError(prefix + "Ống mềm - Côn thu - Miệng gió chưa nối đủ.")
+    elif not revit_utils.verify_elements_connected(flex_duct, terminal_inst):
+        raise ConnectionError(prefix + "Ống mềm không kết nối với Miệng gió.")
+
+
+def _execute_open_end(doc, terminal_inst, duct, c_open, flex_type_id, dia_mm, include_vcd, vcd_sym_id,
+                      chosen_term_conn_id):
+    """Open branch end -> [adapter] -> [VCD] -> Flex -> [reducer] -> Air Terminal (no Takeoff, no stub)."""
+    pre_duct_snap = revit_utils.snapshot_connector_states(duct, domain=DB.Domain.DomainHvac)
+    pre_term_snap = revit_utils.snapshot_connector_states(terminal_inst, domain=DB.Domain.DomainHvac)
+    open_conn_id = getattr(c_open, "Id", None)
+    p_open = c_open.Origin
+
+    c_term = _select_terminal_open_connector(terminal_inst, p_open, chosen_term_conn_id=chosen_term_conn_id)
+    if getattr(c_term, "Shape", None) != DB.ConnectorProfileType.Round:
+        raise ConnectionError("Cổng kết nối trên miệng gió phải có tiết diện tròn (Round) để đấu nối ống mềm.")
+
+    vcd_sym = _resolve_flex_and_vcd(doc, flex_type_id, include_vcd, vcd_sym_id)
+    sys_type_id = duct.get_Parameter(DB.BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM).AsElementId()
+    ref_lvl = getattr(duct, "ReferenceLevel", None)
+    level_id = ref_lvl.Id if ref_lvl is not None else conn_utils.get_nearest_level_id(doc, p_open.Z)
+    round_duct_type_id = _pick_round_duct_type_id(doc, duct.GetTypeId())
+    dia_ft = dia_mm / 304.8
+    dir_out = c_open.CoordinateSystem.BasisZ.Normalize()
+
+    # Rectangular or other-size open end: transition to a round port of the flex size.
+    c_start, adapter = _round_flex_port(
+        doc, c_open, sys_type_id, round_duct_type_id, level_id, dia_ft, "đầu hở ống nhánh")
+    upstream = adapter if adapter is not None else duct
+
+    vcd_inst = None
+    vcd_span_mm = 0.0
+    if include_vcd:
+        vcd_inst, c_start, vcd_span_mm = _place_vcd(doc, vcd_sym, level_id, c_start, dir_out, dia_ft, dia_mm)
+        if not revit_utils.verify_elements_connected(upstream, vcd_inst):
+            raise ConnectionError("Cổng vào VCD chưa kết nối vật lý với đầu hở ống nhánh.")
+
+    flex_duct, reducer, remaining_flex_mm = _flex_to_terminal(
+        doc, c_start, dir_out, c_term, sys_type_id, round_duct_type_id, flex_type_id, level_id, dia_ft)
+
+    if adapter is not None and not revit_utils.verify_elements_connected(duct, adapter):
+        raise ConnectionError("Liên kết Ống nhánh <-> Côn chuyển tiếp không hoàn chỉnh.")
+    if not revit_utils.verify_elements_connected(vcd_inst if include_vcd else upstream, flex_duct):
+        raise ConnectionError("Liên kết đầu hở ống nhánh <-> Ống mềm không hoàn chỉnh.")
+    _verify_terminal_end(flex_duct, reducer, terminal_inst)
+
+    return {
+        "mode": "open_end",
+        "branch_duct_id": revit_utils.get_id_val(duct),
+        "open_conn_id": open_conn_id,
+        "adapter_id": revit_utils.get_id_val(adapter) if adapter is not None else None,
+        "reducer_id": revit_utils.get_id_val(reducer) if reducer is not None else None,
+        "terminal_id": revit_utils.get_id_val(terminal_inst),
+        "term_conn_id": getattr(c_term, "Id", None),
+        "vcd": vcd_inst,
+        "vcd_id": revit_utils.get_id_val(vcd_inst) if vcd_inst is not None else None,
+        "flex_duct": flex_duct,
+        "flex_duct_id": revit_utils.get_id_val(flex_duct),
+        "include_vcd": bool(include_vcd),
+        "flex_dia_mm": dia_mm,
+        "vcd_span_mm": vcd_span_mm,
+        "remaining_flex_mm": remaining_flex_mm,
+        "pre_duct_snap": pre_duct_snap,
+        "pre_term_snap": pre_term_snap,
+        "order": ["BRANCH_OPEN_END", "VCD", "FLEX_DUCT", "AIR_TERMINAL"] if include_vcd
+        else ["BRANCH_OPEN_END", "FLEX_DUCT", "AIR_TERMINAL"],
+    }
+
+
+def _verify_open_end(doc, res):
+    def get(key):
+        value = res.get(key)
+        return doc.GetElement(DB.ElementId(int(value))) if value is not None else None
+
+    duct, flex_duct, term_inst = get("branch_duct_id"), get("flex_duct_id"), get("terminal_id")
+    if any(el is None for el in (duct, flex_duct, term_inst)):
+        raise ConnectionError("Một hoặc nhiều phần tử trong chuỗi Miệng gió - Ống mềm không tồn tại sau khi Commit.")
+    adapter = get("adapter_id")
+    if res.get("adapter_id") is not None and (adapter is None or not revit_utils.verify_elements_connected(duct, adapter)):
+        raise ConnectionError("Hậu kiểm sau Commit thất bại: Ống nhánh không kết nối với côn chuyển tiếp.")
+    upstream = adapter if adapter is not None else duct
+    if res.get("include_vcd"):
+        vcd_el = get("vcd_id")
+        if vcd_el is None:
+            raise ConnectionError("Van VCD không tồn tại sau khi Commit.")
+        if not (revit_utils.verify_elements_connected(upstream, vcd_el)
+                and revit_utils.verify_elements_connected(vcd_el, flex_duct)):
+            raise ConnectionError("Hậu kiểm sau Commit thất bại: đầu hở ống nhánh - VCD - Ống mềm chưa nối đủ.")
+    elif not revit_utils.verify_elements_connected(upstream, flex_duct):
+        raise ConnectionError("Hậu kiểm sau Commit thất bại: đầu hở ống nhánh không kết nối với Ống mềm.")
+    reducer = get("reducer_id")
+    if res.get("reducer_id") is not None and reducer is None:
+        raise ConnectionError("Côn thu không tồn tại sau khi Commit.")
+    _verify_terminal_end(flex_duct, reducer, term_inst, after_commit=True)
+    _verify_flex_body(flex_duct)
+
+    excl_duct = [res["open_conn_id"]] if res.get("open_conn_id") is not None else []
+    revit_utils.verify_unrelated_connectors_unchanged(
+        duct, res.get("pre_duct_snap"), excluded_conn_ids=excl_duct, domain=DB.Domain.DomainHvac)
+    excl_term = [res["term_conn_id"]] if res.get("term_conn_id") is not None else []
+    revit_utils.verify_unrelated_connectors_unchanged(
+        term_inst, res.get("pre_term_snap"), excluded_conn_ids=excl_term, domain=DB.Domain.DomainHvac)
+    return True
 
 
 def _pick_round_duct_type_id(doc, fallback_id):
@@ -575,6 +819,12 @@ def execute_terminal_to_duct_connection(doc, terminal_inst, main_duct, flex_type
     dia_mm = rules.validate_finite_positive(flex_dia_mm, "flex_dia_mm", min_val=50.0, max_val=2000.0)
     stub_mm = rules.validate_finite_positive(stub_length_mm, "stub_length_mm", min_val=50.0, max_val=1000.0)
 
+    # Picked near a free end of the duct: connect the box to that open end (no Takeoff/stub).
+    c_open = find_open_end_connector(main_duct, main_duct_pick_point)
+    if c_open is not None:
+        return _execute_open_end(doc, terminal_inst, main_duct, c_open, flex_type_id, dia_mm,
+                                 include_vcd, vcd_sym_id, chosen_term_conn_id)
+
     loc_duct = getattr(main_duct, "Location", None)
     if not isinstance(loc_duct, DB.LocationCurve):
         raise ConnectionError("Ống gió chính không có LocationCurve.")
@@ -629,20 +879,7 @@ def execute_terminal_to_duct_connection(doc, terminal_inst, main_duct, flex_type
     else:
         dir_stub = -perp_h
 
-    flex_type = doc.GetElement(flex_type_id) if flex_type_id is not None else None
-    if flex_type is None:
-        raise ConnectionError("Không tìm thấy FlexDuctType được chọn.")
-
-    vcd_sym = None
-    if include_vcd:
-        if vcd_sym_id is None:
-            raise ConnectionError("Đã bật tùy chọn VCD nhưng chưa chọn Family/Type VCD.")
-        vcd_sym = doc.GetElement(vcd_sym_id)
-        if vcd_sym is None or not is_vcd_symbol_candidate(vcd_sym):
-            raise ConnectionError("FamilySymbol được chọn không phải là van điều chỉnh lưu lượng (VCD/Damper) hợp lệ.")
-        if not vcd_sym.IsActive:
-            vcd_sym.Activate()
-            doc.Regenerate()
+    vcd_sym = _resolve_flex_and_vcd(doc, flex_type_id, include_vcd, vcd_sym_id)
 
     sys_type_id = main_duct.get_Parameter(DB.BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM).AsElementId()
     ref_lvl = getattr(main_duct, "ReferenceLevel", None)
@@ -681,76 +918,17 @@ def execute_terminal_to_duct_connection(doc, terminal_inst, main_duct, flex_type
     vcd_inst = None
     actual_vcd_len_mm = 0.0
     c_flex_start_target = c_stub_out
-    p_flex_start = c_stub_out.Origin
 
     # 2. Optionally place and connect VCD to stub out
     if include_vcd:
-        lvl_elem = doc.GetElement(level_id)
-        vcd_inst = doc.Create.NewFamilyInstance(
-            c_stub_out.Origin, vcd_sym, lvl_elem, DB.Structure.StructuralType.NonStructural
-        )
-        if vcd_inst is None:
-            raise ConnectionError("Không thể đặt Family VCD.")
-        _set_vcd_diameter(vcd_inst, dia_ft)
-        doc.Regenerate()
-
-        vcd_conns = revit_utils.get_physical_connectors(vcd_inst, domain=DB.Domain.DomainHvac)
-        if len(vcd_conns) < 2:
-            raise ConnectionError("Family VCD không có đủ 2 cổng kết nối ống gió (DomainHvac).")
-
-        c_vcd_0, c_vcd_1 = vcd_conns[0], vcd_conns[1]
-        for vc in (c_vcd_0, c_vcd_1):
-            if getattr(vc, "Shape", None) != DB.ConnectorProfileType.Round:
-                raise ConnectionError("Family VCD không phải tiết diện tròn (Round); không tương thích với ống mềm tròn.")
-            vc_dia_mm = vc.Radius * 2.0 * 304.8
-            if abs(vc_dia_mm - dia_mm) > 5.0:
-                raise ConnectionError(
-                    "Đường kính cổng VCD sau khi gán tham số ({:.1f} mm) không khớp với đường kính yêu cầu ({:.1f} mm).".format(
-                        vc_dia_mm, dia_mm
-                    )
-                )
-
-        # Align VCD in 3D along dir_stub and move c_vcd_0 to c_stub_out.Origin
-        _align_vcd_3d_to_stub(doc, vcd_inst, c_vcd_0, c_vcd_1, c_stub_out.Origin, dir_stub)
-
-        c_vcd_in = get_closest_connector(vcd_inst, c_stub_out.Origin)
-        vcd_conns_after = revit_utils.get_physical_connectors(vcd_inst, domain=DB.Domain.DomainHvac)
-        c_vcd_out = [c for c in vcd_conns_after if getattr(c, "Id", None) != getattr(c_vcd_in, "Id", None)][0]
-
-        actual_vcd_len_mm = c_vcd_in.Origin.DistanceTo(c_vcd_out.Origin) * 304.8
-        c_stub_out.ConnectTo(c_vcd_in)
-        doc.Regenerate()
-
+        vcd_inst, c_flex_start_target, actual_vcd_len_mm = _place_vcd(
+            doc, vcd_sym, level_id, c_stub_out, dir_stub, dia_ft, dia_mm)
         if not revit_utils.verify_elements_connected(stub, vcd_inst):
             raise ConnectionError("Cổng vào VCD chưa kết nối vật lý với đoạn ống nhánh Stub.")
 
-        c_flex_start_target = c_vcd_out
-        p_flex_start = c_vcd_out.Origin
-
-    # Box neck of a different size: a reducer sits on the neck and the flex ends on its free port.
-    c_flex_end_target, reducer = _terminal_flex_target(
-        doc, c_term, sys_type_id, round_duct_type_id, level_id, dia_ft)
-    p_flex_end = c_flex_end_target.Origin
-
-    # Endpoint chord is not the flexible route length; Revit uses connector tangents to bend it.
-    remaining_flex_mm = _validate_flex_endpoint_spacing(doc, p_flex_start, p_flex_end)
-
-    # 3. Explicit intermediate vertices keep close/reversed routes from collapsing to a chord.
-    t_start = dir_stub
-    t_end = -c_flex_end_target.CoordinateSystem.BasisZ
-    if t_end.GetLength() < 1e-6:
-        t_end = (p_flex_start - p_flex_end).Normalize()
-
-    routes = _flex_route_candidates(p_flex_start, p_flex_end, t_start, t_end, dia_ft)
-    flex_duct = _build_flex_with_body(doc, sys_type_id, flex_type_id, level_id, t_start, t_end, routes, dia_ft)
-    c_flex_0 = get_closest_connector(flex_duct, p_flex_start)
-    c_flex_1 = get_closest_connector(flex_duct, p_flex_end)
-    if not c_flex_0 or not c_flex_1:
-        raise ConnectionError("Không tìm thấy Connector trên ống mềm vừa tạo.")
-
-    c_flex_start_target.ConnectTo(c_flex_0)
-    c_flex_end_target.ConnectTo(c_flex_1)
-    doc.Regenerate()
+    # 3. Reducer at a box neck of a different size, then the flex with computed vertices.
+    flex_duct, reducer, remaining_flex_mm = _flex_to_terminal(
+        doc, c_flex_start_target, dir_stub, c_term, sys_type_id, round_duct_type_id, flex_type_id, level_id, dia_ft)
 
     # Verify in-transaction physical links
     if not (revit_utils.verify_elements_connected(main_duct, takeoff) and revit_utils.verify_elements_connected(takeoff, stub)):
@@ -761,12 +939,7 @@ def execute_terminal_to_duct_connection(doc, terminal_inst, main_duct, flex_type
     else:
         if not revit_utils.verify_elements_connected(stub, flex_duct):
             raise ConnectionError("Liên kết Stub <-> Ống mềm không hoàn chỉnh.")
-    if reducer is not None:
-        if not (revit_utils.verify_elements_connected(flex_duct, reducer)
-                and revit_utils.verify_elements_connected(reducer, terminal_inst)):
-            raise ConnectionError("Liên kết Ống mềm <-> Côn thu <-> Miệng gió không hoàn chỉnh.")
-    elif not revit_utils.verify_elements_connected(flex_duct, terminal_inst):
-        raise ConnectionError("Liên kết Ống mềm <-> Miệng gió không hoàn chỉnh.")
+    _verify_terminal_end(flex_duct, reducer, terminal_inst)
 
     return {
         "reducer_id": revit_utils.get_id_val(reducer) if reducer is not None else None,
@@ -802,6 +975,8 @@ def verify_terminal_to_duct_connection(doc, res):
     """
     if not isinstance(res, dict):
         raise ConnectionError("Kết quả nối Miệng gió - Ống mềm - VCD không hợp lệ để hậu kiểm.")
+    if res.get("mode") == "open_end":
+        return _verify_open_end(doc, res)
 
     main_duct = doc.GetElement(DB.ElementId(int(res["main_duct_id"])))
     takeoff = doc.GetElement(DB.ElementId(int(res["takeoff_id"])))
@@ -838,15 +1013,10 @@ def verify_terminal_to_duct_connection(doc, res):
             raise ConnectionError("Hậu kiểm sau Commit thất bại: Ống nhánh Stub không kết nối với Ống mềm.")
 
     reducer_id = res.get("reducer_id")
-    if reducer_id is not None:
-        reducer = doc.GetElement(DB.ElementId(int(reducer_id)))
-        if reducer is None:
-            raise ConnectionError("Côn thu không tồn tại sau khi Commit.")
-        if not (revit_utils.verify_elements_connected(flex_duct, reducer)
-                and revit_utils.verify_elements_connected(reducer, term_inst)):
-            raise ConnectionError("Hậu kiểm sau Commit thất bại: Ống mềm - Côn thu - Miệng gió chưa nối đủ.")
-    elif not revit_utils.verify_elements_connected(flex_duct, term_inst):
-        raise ConnectionError("Hậu kiểm sau Commit thất bại: Ống mềm không kết nối với Miệng gió.")
+    reducer = doc.GetElement(DB.ElementId(int(reducer_id))) if reducer_id is not None else None
+    if reducer_id is not None and reducer is None:
+        raise ConnectionError("Côn thu không tồn tại sau khi Commit.")
+    _verify_terminal_end(flex_duct, reducer, term_inst, after_commit=True)
 
     _verify_flex_body(flex_duct)
 

@@ -19,6 +19,8 @@ public sealed class ExportReport
 
 	public int TrimmedOut;
 
+	public int OutsideViewports;
+
 	public int Exploded;
 
 	public int BlocksKept;

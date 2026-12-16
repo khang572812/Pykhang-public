@@ -407,7 +407,7 @@ def _pick_flex_vcd_pair():
         duct_ref = uidoc.Selection.PickObject(
             UI.Selection.ObjectType.Element,
             DuctSelectionFilter(),
-            "Bước 2 [Miệng gió - Ống mềm - VCD]: Chọn Ống gió chính (Main Duct) - ESC để hủy"
+            "Bước 2 [Miệng gió - Ống mềm - VCD]: Chọn Ống gió chính, hoặc chọn gần đầu hở của nhánh - ESC để hủy"
         )
         if duct_ref is None:
             return None
@@ -437,8 +437,10 @@ def _run_flex_vcd_pair(win, picked):
         forms.alert("Điểm chọn trên ống gió chính không hợp lệ (không phải tọa độ hữu hạn).", title="Lỗi chọn điểm")
         return
 
+    # Near an open end the box connects to that end, so the Takeoff end clearance does not apply.
+    open_end = hvac_terminal_runner.find_open_end_connector(duct_elem, duct_pt)
     loc_duct = getattr(duct_elem, "Location", None)
-    if loc_duct and hasattr(loc_duct, "Curve") and loc_duct.Curve:
+    if open_end is None and loc_duct and hasattr(loc_duct, "Curve") and loc_duct.Curve:
         crv = loc_duct.Curve
         proj = crv.Project(duct_pt)
         if proj is None:

@@ -1,0 +1,8 @@
+title: "Kiểm tra\ntên"
+tooltip: >-
+  Kiểm tra và đổi tên hàng loạt View, Sheet, Family, Type, Workset, Group theo bộ quy tắc của dự án
+  (mặc định kiểu ISO 19650: mã bộ môn, mã loại view, kiểu chữ, từ cấm như Copy / Bản sao).
+  Gợi ý tên mới, kiểm trùng, đổi tên một lần Undo. Bộ quy tắc lưu trong file dự án, nhập / xuất JSON.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

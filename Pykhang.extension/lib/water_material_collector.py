@@ -302,7 +302,7 @@ def collect_raw_elements_from_revit(doc, scope="selection", system_filter="", sy
 
     for elem in candidate_elements:
         try:
-            cat_id = elem.Category.Id.IntegerValue if (hasattr(elem, "Category") and elem.Category) else None
+            cat_id = (int(elem.Category.Id.Value) if hasattr(elem.Category.Id, "Value") else int(elem.Category.Id.IntegerValue)) if (hasattr(elem, "Category") and elem.Category) else None
             elem_id = int(elem.Id.Value) if hasattr(elem.Id, "Value") else int(elem.Id.IntegerValue)
             unique_id = elem.UniqueId if hasattr(elem, "UniqueId") else str(elem_id)
 
@@ -569,6 +569,11 @@ def process_and_map_elements(elements, water_system_config):
     target_pipe_type_id = water_system_config.get("target_pipe_type_id")
     catalog_items = water_system_config.get("catalog_items", [])
     sys_display = water_system_config.get("display_name", "Hệ thống")
+    classified_types = set(
+        _clean_str(row.get("system_type_name")).strip()
+        for row in (water_system_config.get("system_types") or [])
+        if isinstance(row, dict) and row.get("system_type_name")
+    )
 
     ready_items = []
     pending_items = []
@@ -585,8 +590,13 @@ def process_and_map_elements(elements, water_system_config):
             continue
         seen_ids.add(item.element_id)
 
-        # 2. Kiểm tra bộ lọc hệ thống và loại hệ thống
-        if not _system_matches(item.system_name, sys_filter, sys_type_name=getattr(item, "system_type_name", ""), target_system_type=target_system_type):
+        # 2. Kiểm tra hệ: ưu tiên danh sách System Type đã phân loại trong MEP Setting,
+        #    chỉ dùng bộ lọc chữ cũ khi hệ chưa được phân loại.
+        if classified_types:
+            in_system = _clean_str(getattr(item, "system_type_name", "")).strip() in classified_types
+        else:
+            in_system = _system_matches(item.system_name, sys_filter, sys_type_name=getattr(item, "system_type_name", ""), target_system_type=target_system_type)
+        if not in_system:
             item.status = "EXCLUDED"
             item.exclusion_reason = "Hệ thống '{}' không nằm trong bộ lọc / loại hệ của {}".format(
                 item.system_name or getattr(item, "system_type_name", "") or "Chưa đặt tên hệ", sys_display

@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Runner & WPF UI for VieBIM Van & phụ kiện (Flange - Valve/Accessory - Flange).
+"""Runner & WPF UI for Van & phụ kiện (Flange - Valve/Accessory - Flange).
 
 Compatible with IronPython 2.7 inside pyRevit.
 """
 import math
 import os
 
+import System
 from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
 from Autodesk.Revit.DB.Structure import StructuralType
@@ -22,13 +23,30 @@ from unit_converter import feet_to_mm, mm_to_feet
 
 SETTINGS_KEY = "pipe_accessory"
 NO_FLANGE_LABEL = u"<Không dùng bích (chỉ chèn thiết bị)>"
-DEV_GUESS_KEYS = ("van", "valve", "y loc", "strainer", "dong ho")
+PRESET_NONE_LABEL = u"<Chọn cụm mẫu>"
+DEV_GUESS_KEYS = ("van", "valve", "y loc", "strainer")
 FLANGE_GUESS_KEYS = ("mat bich", "bich", "flange")
 MIN_END_STUB_MM = 10.0
+END_SNAP_MM = 50.0
+SIZE_TOL_MM = 0.5
+JOIN_TOL_MM = 1.0
+
+
+def _family_part_type_name(fam):
+    param = fam.get_Parameter(DB.BuiltInParameter.FAMILY_CONTENT_PART_TYPE)
+    if param is None or not param.HasValue:
+        return ""
+    try:
+        return System.Enum.ToObject(DB.PartType, param.AsInteger()).ToString()
+    except Exception:
+        return ""
 
 
 def collect_pipe_accessory_families(doc):
-    """Return sorted list of (display_name, Family) for Pipe Accessory & Pipe Fitting families."""
+    """Return sorted (display_name, Family) for Pipe Accessory and inline Pipe Fitting families.
+
+    Elbows, tees, caps, transitions... are left out: they cannot sit inline on a straight pipe.
+    """
     acc_cat = int(DB.BuiltInCategory.OST_PipeAccessory)
     fit_cat = int(DB.BuiltInCategory.OST_PipeFitting)
     items = []
@@ -40,6 +58,8 @@ def collect_pipe_accessory_families(doc):
         if cid == acc_cat:
             tag = u"  ·  phụ kiện"
         elif cid == fit_cat:
+            if not mep_tools_core.is_inline_part_type(_family_part_type_name(fam)):
+                continue
             tag = u"  ·  nối ống"
         else:
             continue
@@ -65,28 +85,58 @@ def _find_best_symbol(doc, fam, dia_mm):
             defn = param.Definition
             if defn is not None:
                 dbl_params.append((defn.Name, param.AsDouble()))
-        size_mm = mep_tools_core.parse_symbol_size_mm(sym.Name, dbl_params)
+        # sym.Name raises AttributeError in pyRevit IronPython; read via Element.Name.
+        size_mm = mep_tools_core.parse_symbol_size_mm(DB.Element.Name.GetValue(sym), dbl_params)
         symbols.append((sym, size_mm))
     return mep_tools_core.pick_best_symbol(symbols, dia_mm)
 
 
-def _set_instance_diameter(fi, dia_ft):
+def _port_dias_mm(fi):
+    dias = []
+    for conn in conn_utils.get_all_connectors(fi, ends_only=True, open_only=False):
+        try:
+            dias.append(feet_to_mm(conn_utils.get_connector_diameter(conn)))
+        except ValueError:
+            pass
+    return dias
+
+
+def _size_ok(fi, dia_mm):
+    dias = _port_dias_mm(fi)
+    return bool(dias) and all(abs(d - dia_mm) <= SIZE_TOL_MM for d in dias)
+
+
+def _fit_instance_size(doc, fi, dia_ft):
+    """Try writable size parameters (best name first) until the ports match dia_ft.
+
+    A parameter that does not bring the ports to size is restored, so an unrelated
+    length is never left changed.
+    """
     if fi is None or dia_ft <= 0.0:
         return
-    keys = ("nominal diameter", "duong kinh danh nghia", "duong kinh", "diameter")
-    for key in keys:
-        for param in fi.Parameters:
-            if param is None or param.IsReadOnly or param.StorageType != DB.StorageType.Double:
-                continue
-            defn = param.Definition
-            if defn is None:
-                continue
-            if key in mep_tools_core.strip_vi_accents(defn.Name):
-                try:
-                    param.Set(dia_ft)
-                    return
-                except Exception:
-                    return
+    dia_mm = feet_to_mm(dia_ft)
+    if _size_ok(fi, dia_mm):
+        return
+    params = [
+        p for p in fi.Parameters
+        if p is not None and not p.IsReadOnly and p.StorageType == DB.StorageType.Double
+        and p.Definition is not None
+    ]
+    for idx, factor in mep_tools_core.rank_size_param_names([p.Definition.Name for p in params]):
+        param = params[idx]
+        old_val = param.AsDouble()
+        try:
+            param.Set(dia_ft * factor)
+            doc.Regenerate()
+        except Exception:
+            continue
+        if _size_ok(fi, dia_mm):
+            return
+        try:
+            param.Set(old_val)
+            doc.Regenerate()
+        except Exception:
+            pass
 
 
 def _read_two_end_geometry(fi):
@@ -110,15 +160,33 @@ def _read_two_end_geometry(fi):
     }
 
 
-def _drop_piece(doc, sym, pos_xyz, dia_ft):
+def _drop_piece(doc, sym, pos_xyz, dia_ft, level_id=None):
     if not sym.IsActive:
         sym.Activate()
         doc.Regenerate()
-    # Ưu tiên overload không Level theo LESSONS.md; mọi sai khác vị trí sẽ được dịch chuẩn theo Connector
-    fi = doc.Create.NewFamilyInstance(pos_xyz, sym, StructuralType.NonStructural)
-    _set_instance_diameter(fi, dia_ft)
+    # Level-based accessories get Level only at creation (the parameter is read-only afterwards).
+    # The Level overload may offset Z (LESSONS.md); _aim_piece re-centres every piece on its
+    # connectors, so the final position does not depend on where it was dropped.
+    level = doc.GetElement(level_id) if level_id is not None else None
+    if isinstance(level, DB.Level):
+        fi = doc.Create.NewFamilyInstance(pos_xyz, sym, level, StructuralType.NonStructural)
+    else:
+        fi = doc.Create.NewFamilyInstance(pos_xyz, sym, StructuralType.NonStructural)
+    _fit_instance_size(doc, fi, dia_ft)
     doc.Regenerate()
     return _read_two_end_geometry(fi)
+
+
+def _require_inline(piece):
+    """Reject families whose two ports are not coaxial and facing away (elbow, offset...)."""
+    fi = piece["fi"]
+    conns = conn_utils.get_all_connectors(fi, ends_only=True, open_only=False)
+    if any(c.Shape != DB.ConnectorProfileType.Round for c in conns) or not conn_utils.is_collinear_connectors(conns[0], conns[1]):
+        raise ValueError(
+            u"Family '{}' có 2 đầu nối không thẳng hàng hoặc không phải ống tròn (co, offset...), "
+            u"không chèn thẳng vào ống được.".format(fi.Symbol.Family.Name)
+        )
+    return piece
 
 
 def _aim_piece(doc, piece, want_dir, center_pt, spin_rad, pipe_dir):
@@ -213,15 +281,63 @@ def _split_pipe_remove_gap(doc, pipe, q1, q2):
     return left_pipe, right_pipe
 
 
-def _connect_nearest_ports(doc, elem_a, elem_b, at_pt):
-    ca = branch_runner.get_open_c_nearest(elem_a, at_pt)
-    cb = branch_runner.get_open_c_nearest(elem_b, at_pt)
-    if ca is None or cb is None:
+def _end_neighbor(pipe, end_pt, tol_ft):
+    """Element physically connected to the pipe end at end_pt, or None when that end is open."""
+    conn = conn_utils.find_nearest_connector(pipe, end_pt, open_only=False)
+    if conn is None or conn.Origin.DistanceTo(end_pt) > tol_ft or not conn.IsConnected:
+        return None
+    end_mask = int(DB.ConnectorType.End) | int(DB.ConnectorType.Physical)
+    for ref in conn.AllRefs:
+        owner = ref.Owner
+        if owner is None or owner.Id == pipe.Id or isinstance(owner, DB.InsulationLiningBase):
+            continue
+        if int(ref.ConnectorType) & end_mask:
+            return owner
+    return None
+
+
+def _trim_pipe_end(doc, pipe, end_pt, cut_pt):
+    """Remove the pipe piece between end_pt and cut_pt; return (end neighbor, kept pipe)."""
+    pt_tol = mm_to_feet(0.5)
+    neighbor = _end_neighbor(pipe, end_pt, pt_tol)
+    new_id = PlumbingUtils.BreakCurve(doc, pipe.Id, cut_pt)
+    doc.Regenerate()
+    segments = [pipe]
+    new_seg = doc.GetElement(new_id)
+    if isinstance(new_seg, Pipe):
+        segments.append(new_seg)
+    drop = [s for s in segments if _has_endpoint(s, end_pt, pt_tol)]
+    keep = [s for s in segments if not _has_endpoint(s, end_pt, pt_tol) and _has_endpoint(s, cut_pt, pt_tol)]
+    if len(drop) != 1 or len(keep) != 1:
+        raise ValueError(u"Cắt ống sát đầu không tách được đúng 2 đoạn.")
+    doc.Delete(drop[0].Id)
+    doc.Regenerate()
+    return neighbor, keep[0]
+
+
+def _join(doc, elem_a, elem_b, at_pt, allow_transition=False):
+    """Connect the open ports of two elements that meet at at_pt; True only when really connected.
+
+    With allow_transition, ports of different size get a reducer from the pipe type's routing
+    preferences (Revit trims the pipe by the reducer length) instead of a direct size-mismatch join.
+    """
+    tol = mm_to_feet(JOIN_TOL_MM)
+    ca = conn_utils.find_nearest_connector(elem_a, at_pt, open_only=True)
+    cb = conn_utils.find_nearest_connector(elem_b, at_pt, open_only=True)
+    if ca is None or cb is None or ca.Origin.DistanceTo(at_pt) > tol or cb.Origin.DistanceTo(at_pt) > tol:
         return False
-    if not ca.IsConnectedTo(cb):
-        ca.ConnectTo(cb)
+    if allow_transition and abs(ca.Radius - cb.Radius) * 2.0 > mm_to_feet(SIZE_TOL_MM):
+        if not isinstance(ca.Owner, DB.MEPCurve):
+            ca, cb = cb, ca  # NewTransitionFitting needs the pipe's connector first
+        try:
+            fitting = doc.Create.NewTransitionFitting(ca, cb)
+        except Exception:
+            return False
         doc.Regenerate()
-    return True
+        return fitting is not None and ca.IsConnected and cb.IsConnected
+    ca.ConnectTo(cb)
+    doc.Regenerate()
+    return ca.IsConnectedTo(cb)
 
 
 def insert_valve_assembly(doc, pipe, pick_pt, dev_fam, flg_fam=None,
@@ -246,33 +362,42 @@ def insert_valve_assembly(doc, pipe, pick_pt, dev_fam, flg_fam=None,
 
     dia_ft = conn_utils.get_diameter(pipe)
     dia_mm = feet_to_mm(dia_ft)
+    level_id = getattr(getattr(pipe, "ReferenceLevel", None), "Id", None)
     dev_sym = _find_best_symbol(doc, dev_fam, dia_mm)
-    flg_sym = _find_best_symbol(doc, flg_fam, dia_mm) if flg_fam is not None else None
 
     proj = curve.Project(pick_pt) if pick_pt is not None else None
     snap_pt = proj.XYZPoint if proj is not None else (p0 + p1) * 0.5
     click_dist = (snap_pt - p0).DotProduct(pipe_dir)
     offset_probe = conn_utils.any_perpendicular(pipe_dir)
 
-    pieces = []
-    if flg_sym is not None:
-        f1 = _drop_piece(doc, flg_sym, snap_pt, dia_ft)
-        dev = _drop_piece(doc, dev_sym, snap_pt + offset_probe, dia_ft)
-        f2 = _drop_piece(doc, flg_sym, snap_pt + offset_probe * 2.0, dia_ft)
+    # Steel-pipe practice: flanges match the valve DN; when the valve cannot match the pipe DN,
+    # reducers go outside the flanges on both ends (reducer - flange - valve - flange - reducer).
+    dev = _require_inline(_drop_piece(doc, dev_sym, snap_pt, dia_ft, level_id))
+    dev_dias = _port_dias_mm(dev["fi"])
+    dev_dia_mm = max(dev_dias) if dev_dias else dia_mm
+    if flg_fam is not None:
+        flg_sym = _find_best_symbol(doc, flg_fam, dev_dia_mm)
+        f1 = _require_inline(_drop_piece(doc, flg_sym, snap_pt + offset_probe, mm_to_feet(dev_dia_mm), level_id))
+        f2 = _require_inline(_drop_piece(doc, flg_sym, snap_pt + offset_probe * 2.0, mm_to_feet(dev_dia_mm), level_id))
         total_len = f1["len"] + dev["len"] + f2["len"]
         pieces = [("flange1", f1), ("device", dev), ("flange2", f2)]
     else:
-        dev = _drop_piece(doc, dev_sym, snap_pt, dia_ft)
         total_len = dev["len"]
         pieces = [("device", dev)]
 
-    q1_dist, q2_dist, _ = mep_tools_core.compute_assembly_cuts(
-        pipe_len, click_dist, total_len, mm_to_feet(MIN_END_STUB_MM)
+    q1_dist, q2_dist, mode = mep_tools_core.plan_assembly_station(
+        pipe_len, click_dist, total_len, mm_to_feet(MIN_END_STUB_MM), mm_to_feet(END_SNAP_MM)
     )
     q1 = p0 + pipe_dir * q1_dist
     q2 = p0 + pipe_dir * q2_dist
 
-    left_pipe, right_pipe = _split_pipe_remove_gap(doc, pipe, q1, q2)
+    # left/right may be the fitting/equipment at a pipe end (flush modes) or None for an open end.
+    if mode == "start":
+        left_pipe, right_pipe = _trim_pipe_end(doc, pipe, p0, q2)
+    elif mode == "end":
+        right_pipe, left_pipe = _trim_pipe_end(doc, pipe, p1, q1)
+    else:
+        left_pipe, right_pipe = _split_pipe_remove_gap(doc, pipe, q1, q2)
 
     spin_rad = math.radians(spin_deg or 0.0)
     dev_dir = (-pipe_dir) if flip_device else pipe_dir
@@ -298,13 +423,34 @@ def insert_valve_assembly(doc, pipe, pick_pt, dev_fam, flg_fam=None,
         junction_pts.append(cursor)
 
     chain = [left_pipe] + ordered_elems + [right_pipe]
+    last = len(chain) - 2
+    failed = 0
     for idx in range(len(chain) - 1):
-        _connect_nearest_ports(doc, chain[idx], chain[idx + 1], junction_pts[idx])
+        if chain[idx] is None or chain[idx + 1] is None:
+            continue
+        # Only the two outer joins (pipe/fitting <-> assembly) may take a reducer.
+        if not _join(doc, chain[idx], chain[idx + 1], junction_pts[idx], allow_transition=idx in (0, last)):
+            failed += 1
+    if failed:
+        raise ValueError(
+            u"Không nối kín được {} mối nối của cụm, đã hủy thao tác. Kiểm tra connector của family; "
+            u"nếu van khác cỡ ống thì cần đoạn ống đủ dài hai bên để Revit thêm côn thu "
+            u"(theo Routing Preferences của loại ống).".format(failed)
+        )
+
+    size_warnings = []
+    for el in ordered_elems:
+        if not _size_ok(el, dev_dia_mm):
+            dias = u", ".join(u"{:.0f}".format(d) for d in _port_dias_mm(el))
+            size_warnings.append(u"{} : {} mm (van {:.0f} mm)".format(el.Symbol.Family.Name, dias, dev_dia_mm))
 
     return {
-        "left_id": left_pipe.Id,
-        "right_id": right_pipe.Id,
+        "mode": mode,
         "inserted_ids": [el.Id for el in ordered_elems],
+        "size_warnings": size_warnings,
+        "reduced": abs(dev_dia_mm - dia_mm) > SIZE_TOL_MM,
+        "dev_dia_mm": dev_dia_mm,
+        "pipe_dia_mm": dia_mm,
     }
 
 
@@ -357,27 +503,113 @@ class PipeAccessoryWindow(forms.WPFWindow):
             "mirror_flange2": True,
             "flip_device": False,
             "spin_deg": 0.0,
+            "presets": [],
         })
-
-        self.ck_mirror_flange.IsChecked = bool(saved.get("mirror_flange2", True))
-        self.ck_flip_device.IsChecked = bool(saved.get("flip_device", False))
-        self.tb_spin_deg.Text = str(saved.get("spin_deg", 0.0))
+        self.saved = saved
+        self.presets = [p for p in (saved.get("presets") or []) if isinstance(p, dict) and p.get("name")]
 
         self.tb_filter_dev.TextChanged += self._on_dev_filter
         self.tb_filter_flg.TextChanged += self._on_flg_filter
 
         self._refill_combo(self.cb_device, self.dev_items, self.tb_filter_dev.Text, include_none=False)
         self._refill_combo(self.cb_flange, self.flg_items, self.tb_filter_flg.Text, include_none=True)
+        self._apply_values(saved, guess=True)
 
-        dev_names = [n for n, _ in self.dev_items]
-        dev_idx = mep_tools_core.pick_preferred_index(dev_names, saved.get("device", ""), DEV_GUESS_KEYS)
-        if dev_idx >= 0:
-            self.cb_device.SelectedIndex = dev_idx
+        self._refill_presets()
+        self.cb_preset.SelectionChanged += self._on_preset_selected
 
-        flg_names = [n for n, _ in self.flg_items]
-        flg_idx = mep_tools_core.pick_preferred_index(flg_names, saved.get("flange", ""), FLANGE_GUESS_KEYS)
-        if flg_idx >= 0:
-            self.cb_flange.SelectedIndex = flg_idx
+    def _apply_values(self, values, guess=False):
+        """Fill device/flange/orientation/spin from a saved dict (settings or preset)."""
+        self.ck_mirror_flange.IsChecked = bool(values.get("mirror_flange2", True))
+        self.ck_flip_device.IsChecked = bool(values.get("flip_device", False))
+        self.tb_spin_deg.Text = str(values.get("spin_deg", 0.0))
+        for combo, store, key, keys in (
+            (self.cb_device, self.dev_items, "device", DEV_GUESS_KEYS),
+            (self.cb_flange, self.flg_items, "flange", FLANGE_GUESS_KEYS),
+        ):
+            names = [n for n, _ in store]
+            idx = mep_tools_core.pick_preferred_index(names, values.get(key, ""), keys if guess else ())
+            if guess or (idx >= 0 and names[idx] == values.get(key, "")):
+                if idx >= 0:
+                    combo.SelectedIndex = idx
+
+    def _current_values(self):
+        def _name(combo, store, fallback):
+            if 0 <= combo.SelectedIndex < len(store):
+                return store[combo.SelectedIndex][0]
+            return fallback
+        return {
+            "device": _name(self.cb_device, self.dev_items, ""),
+            "flange": _name(self.cb_flange, self.flg_items, NO_FLANGE_LABEL),
+            "mirror_flange2": bool(self.ck_mirror_flange.IsChecked),
+            "flip_device": bool(self.ck_flip_device.IsChecked),
+            "spin_deg": self._read_spin(),
+        }
+
+    def _read_spin(self):
+        raw_spin = (self.tb_spin_deg.Text or "0").replace(",", ".").strip()
+        spin_deg = float(raw_spin) if raw_spin else 0.0
+        if spin_deg != spin_deg or spin_deg in (float("inf"), float("-inf")):
+            raise ValueError()
+        return spin_deg
+
+    def _persist(self, values):
+        data = dict(values)
+        data["presets"] = self.presets
+        settings_manager.save_settings(SETTINGS_KEY, data)
+        self.saved = data
+
+    def _refill_presets(self, select_name=None):
+        self.cb_preset.Items.Clear()
+        self.cb_preset.Items.Add(PRESET_NONE_LABEL)
+        sel = 0
+        for idx, preset in enumerate(self.presets):
+            self.cb_preset.Items.Add(preset["name"])
+            if select_name and preset["name"] == select_name:
+                sel = idx + 1
+        self.cb_preset.SelectedIndex = sel
+
+    def _on_preset_selected(self, sender, args):
+        idx = self.cb_preset.SelectedIndex - 1
+        if not 0 <= idx < len(self.presets):
+            return
+        preset = self.presets[idx]
+        self.tb_filter_dev.Text = ""
+        self.tb_filter_flg.Text = ""
+        self._apply_values(preset)
+        missing = [preset.get(k) for k, store in (("device", self.dev_items), ("flange", self.flg_items))
+                   if preset.get(k) and preset.get(k) not in [n for n, _ in store]]
+        if missing:
+            forms.alert(u"Model chưa có family của cụm mẫu:\n{}".format(u"\n".join(missing)), title=u"Van & phụ kiện")
+
+    def save_preset_click(self, sender, args):
+        try:
+            values = self._current_values()
+        except Exception:
+            forms.alert(u"Góc xoay quanh trục phải là số độ hợp lệ (ví dụ 0, 45, 90).", title=u"Van & phụ kiện")
+            return
+        if not values["device"]:
+            forms.alert(u"Vui lòng chọn family thiết bị trước khi lưu cụm.", title=u"Van & phụ kiện")
+            return
+        idx = self.cb_preset.SelectedIndex - 1
+        default = self.presets[idx]["name"] if 0 <= idx < len(self.presets) else values["device"].split(u"  ·  ")[0]
+        name = forms.ask_for_string(default=default, prompt=u"Tên cụm mẫu:", title=u"Van & phụ kiện")
+        name = (name or u"").strip()
+        if not name:
+            return
+        preset = dict(values)
+        preset["name"] = name
+        self.presets = [p for p in self.presets if p["name"] != name] + [preset]
+        self._persist(values)
+        self._refill_presets(select_name=name)
+
+    def delete_preset_click(self, sender, args):
+        idx = self.cb_preset.SelectedIndex - 1
+        if not 0 <= idx < len(self.presets):
+            return
+        del self.presets[idx]
+        self._persist(dict((k, v) for k, v in self.saved.items() if k != "presets"))
+        self._refill_presets()
 
     def _refill_combo(self, combo, store, filter_text, include_none):
         prev_fam = None
@@ -433,18 +665,13 @@ class PipeAccessoryWindow(forms.WPFWindow):
         if self.cb_device.SelectedIndex < 0 or self.cb_device.SelectedIndex >= len(self.dev_items):
             forms.alert(u"Vui lòng chọn family thiết bị.", title=u"Van & phụ kiện")
             return
-        dev_name, dev_fam = self.dev_items[self.cb_device.SelectedIndex]
-
-        flg_name = NO_FLANGE_LABEL
+        dev_fam = self.dev_items[self.cb_device.SelectedIndex][1]
         flg_fam = None
         if 0 <= self.cb_flange.SelectedIndex < len(self.flg_items):
-            flg_name, flg_fam = self.flg_items[self.cb_flange.SelectedIndex]
+            flg_fam = self.flg_items[self.cb_flange.SelectedIndex][1]
 
         try:
-            raw_spin = (self.tb_spin_deg.Text or "0").replace(",", ".").strip()
-            spin_deg = float(raw_spin) if raw_spin else 0.0
-            if spin_deg != spin_deg or spin_deg in (float("inf"), float("-inf")):
-                raise ValueError()
+            values = self._current_values()
         except Exception:
             forms.alert(u"Góc xoay quanh trục phải là số độ hợp lệ (ví dụ 0, 45, 90).", title=u"Van & phụ kiện")
             return
@@ -452,17 +679,11 @@ class PipeAccessoryWindow(forms.WPFWindow):
         self.result = {
             "device_fam": dev_fam,
             "flange_fam": flg_fam,
-            "mirror_flange2": bool(self.ck_mirror_flange.IsChecked),
-            "flip_device": bool(self.ck_flip_device.IsChecked),
-            "spin_deg": spin_deg,
+            "mirror_flange2": values["mirror_flange2"],
+            "flip_device": values["flip_device"],
+            "spin_deg": values["spin_deg"],
         }
-        settings_manager.save_settings(SETTINGS_KEY, {
-            "device": dev_name,
-            "flange": flg_name,
-            "mirror_flange2": self.result["mirror_flange2"],
-            "flip_device": self.result["flip_device"],
-            "spin_deg": spin_deg,
-        })
+        self._persist(values)
         self.Close()
 
 
@@ -496,8 +717,19 @@ def run_pipe_accessory(uidoc):
     def _handle(picked):
         pipe, pt = picked
         try:
-            execute_pipe_accessory_insert(doc, pipe, pt, opts)
+            res = execute_pipe_accessory_insert(doc, pipe, pt, opts)
         except Exception as ex:
             forms.alert(u"{}".format(ex), title=title)
+            return
+        notes = []
+        if res["reduced"]:
+            notes.append(
+                u"Family thiết bị không có cỡ DN{:.0f} của ống, van đặt cỡ {:.0f} mm và đã thêm côn thu ở hai đầu."
+                .format(res["pipe_dia_mm"], res["dev_dia_mm"])
+            )
+        if res["size_warnings"]:
+            notes.append(u"Bích không khớp cỡ van:\n" + u"\n".join(res["size_warnings"]))
+        if notes:
+            forms.alert(u"\n\n".join(notes) + u"\n\nCtrl+Z để hủy nếu không đúng ý.", title=title)
 
     run_until_cancel(_pick, _handle, OperationCanceledException)

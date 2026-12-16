@@ -14,13 +14,14 @@ from Autodesk.Revit.DB.Plumbing import Pipe, PipeType, PipingSystemType, Plumbin
 from unit_converter import mm_to_feet, feet_to_mm
 import conn_utils
 import settings_manager
+import pipe_connect_picker
+import pipe_connect_scenes
 
 import clr
 clr.AddReference("PresentationFramework")
 clr.AddReference("PresentationCore")
 clr.AddReference("WindowsBase")
-import System
-from System.Windows import Visibility
+from System.Windows.Controls import TextBox
 from System.Windows.Input import Key, Cursors
 
 logger = script.get_logger()
@@ -353,19 +354,12 @@ class TrapDrainWindow(forms.WPFWindow):
 
         self.header_bar = self.FindName("HeaderBar")
         self.btn_close = self.FindName("btnClose")
-        self.rbType1 = self.FindName("rbType1")
-        self.rbType2 = self.FindName("rbType2")
-        self.rbType3 = self.FindName("rbType3")
-
-        self.lineB = self.FindName("lineB")
-        self.lineC = self.FindName("lineC")
-        self.lineD = self.FindName("lineD")
-        self.lineOut = self.FindName("lineOut")
-        self.lblB = self.FindName("lblB")
-        self.lblC = self.FindName("lblC")
-        self.lblD = self.FindName("lblD")
-        self.lineCap = self.FindName("lineCap")
-        self.lblCap = self.FindName("lblCap")
+        self.view = pipe_connect_picker.SceneView(
+            self.FindName("cvUnder"), self.FindName("vpScene"), self.FindName("cvScene"))
+        self.tiles = pipe_connect_picker.make_tiles(
+            self, self.FindName("gridTypes"), pipe_connect_scenes.TRAP_OPTIONS, "TrapType",
+            self.on_type_changed)
+        self.rbType1, self.rbType2, self.rbType3 = self.tiles
 
         self.cbbPipeType = self.FindName("cbbPipeType")
         self.cbbPipeSystem = self.FindName("cbbPipeSystem")
@@ -393,9 +387,9 @@ class TrapDrainWindow(forms.WPFWindow):
         if self.btnRun:
             self.btnRun.Click += self.on_run
 
-        self.rbType1.Checked += self.on_type_changed
-        self.rbType2.Checked += self.on_type_changed
-        self.rbType3.Checked += self.on_type_changed
+        for box in (self.txtDiameter, self.txtSlope, self.txtLengthA, self.txtLengthB,
+                    self.txtLengthC, self.txtLengthD):
+            box.TextChanged += self.on_type_changed
         self.KeyDown += self.on_key_down
 
     def load_combobox_data(self):
@@ -464,61 +458,31 @@ class TrapDrainWindow(forms.WPFWindow):
 
         self.update_diagram()
 
-    def update_diagram(self):
+    def selected_type(self):
+        for i, rb in enumerate(self.tiles):
+            if rb.IsChecked:
+                return i + 1
+        return 1
+
+    def _number(self, box, default):
         try:
-            if self.rbType2.IsChecked:
-                # Type 2: P-Trap xả cặn đáy sau (Rear Cleanout)
-                self.lineB.Y2 = 105
-                self.lineC.Y1 = 105
-                self.lineC.Y2 = 105
-                self.lineD.Y1 = 105
-                self.lineD.Y2 = 55
-                self.lineOut.Y1 = 55
-                self.lineOut.Y2 = 62
-                if self.lineCap:
-                    self.lineCap.X1 = 200
-                    self.lineCap.Y1 = 105
-                    self.lineCap.X2 = 235
-                    self.lineCap.Y2 = 105
-                    self.lineCap.Visibility = Visibility.Visible
-                if self.lblCap:
-                    self.lblCap.SetValue(System.Windows.Controls.Canvas.LeftProperty, float(205))
-                    self.lblCap.SetValue(System.Windows.Controls.Canvas.TopProperty, float(110))
-                    self.lblCap.Visibility = Visibility.Visible
-            elif self.rbType3.IsChecked:
-                # Type 3: P-Trap xả cặn đáy trước (Front Cleanout)
-                self.lineB.Y2 = 105
-                self.lineC.Y1 = 105
-                self.lineC.Y2 = 105
-                self.lineD.Y1 = 105
-                self.lineD.Y2 = 55
-                self.lineOut.Y1 = 55
-                self.lineOut.Y2 = 62
-                if self.lineCap:
-                    self.lineCap.X1 = 120
-                    self.lineCap.Y1 = 105
-                    self.lineCap.X2 = 85
-                    self.lineCap.Y2 = 105
-                    self.lineCap.Visibility = Visibility.Visible
-                if self.lblCap:
-                    self.lblCap.SetValue(System.Windows.Controls.Canvas.LeftProperty, float(75))
-                    self.lblCap.SetValue(System.Windows.Controls.Canvas.TopProperty, float(110))
-                    self.lblCap.Visibility = Visibility.Visible
-            else:
-                # Type 1: Inverted U-Trap (lên B, qua C, xuống D)
-                self.lineB.Y2 = 25
-                self.lineC.Y1 = 25
-                self.lineC.Y2 = 25
-                self.lineD.Y1 = 25
-                self.lineD.Y2 = 75
-                self.lineOut.Y1 = 75
-                self.lineOut.Y2 = 82
-                if self.lineCap:
-                    self.lineCap.Visibility = Visibility.Collapsed
-                if self.lblCap:
-                    self.lblCap.Visibility = Visibility.Collapsed
-        except Exception:
-            pass
+            return float(box.Text.strip())
+        except (ValueError, AttributeError):
+            return default
+
+    def update_diagram(self):
+        if not hasattr(self, "txtLengthD"):
+            return
+        values = (
+            self.selected_type(),
+            self._number(self.txtLengthA, 150.0), self._number(self.txtLengthB, 200.0),
+            self._number(self.txtLengthC, 150.0), self._number(self.txtLengthD, 200.0),
+            self._number(self.txtSlope, 1.0), self._number(self.txtDiameter, 27.0),
+        )
+        try:
+            self.view.show(pipe_connect_scenes.trap_option(*values), values)
+        except Exception as ex:
+            logger.debug("Trap preview: %s", ex)
 
     def on_type_changed(self, sender, args):
         self.update_diagram()
@@ -538,6 +502,11 @@ class TrapDrainWindow(forms.WPFWindow):
             self.on_cancel(sender, args)
         elif args.Key == Key.Enter:
             self.on_run(sender, args)
+        elif not isinstance(args.OriginalSource, TextBox):
+            i = pipe_connect_picker.digit_index(args.Key, len(self.tiles))
+            if i is not None:
+                self.tiles[i].IsChecked = True
+                args.Handled = True
 
     def on_run(self, sender, args):
         try:
@@ -568,9 +537,7 @@ class TrapDrainWindow(forms.WPFWindow):
             forms.alert("Vui lòng chọn Hệ thống (Pipe System).", title="[PYKHANG] Trap Drain")
             return
 
-        ttype = 1
-        if self.rbType2.IsChecked: ttype = 2
-        elif self.rbType3.IsChecked: ttype = 3
+        ttype = self.selected_type()
 
         save_dict = {
             "trap_type": ttype,
@@ -600,7 +567,7 @@ class TrapDrainWindow(forms.WPFWindow):
         self.Close()
 
 
-def run_trap_drain(initial_type=1):
+def run_trap_drain(initial_type=None):
     """Hàm chạy chính của Trap Drain (dùng chung cho cả 3 nút Type 1, 2, 3)."""
     # 1. Chọn thiết bị FCU / AHU
     units = []

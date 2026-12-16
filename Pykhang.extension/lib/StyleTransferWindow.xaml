@@ -1,0 +1,123 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Hợp nhất kiểu"
+        Width="1180" Height="740" MinWidth="960" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9"
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Background="#181825" CornerRadius="7,7,0,0" MouseLeftButtonDown="header_drag">
+                <Grid Margin="14,0,4,0">
+                    <TextBlock Text="PYKHANG · Hợp nhất kiểu Dim / Text / Line / View Template" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    <Button Content="×" HorizontalAlignment="Right"
+                            Style="{DynamicResource HeaderCloseButtonStyle}" Click="close_click"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="16,12,16,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="210"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Loại kiểu" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#E2E8F0"/>
+                <ComboBox x:Name="cb_kind" Grid.Column="1" Height="26" SelectionChanged="kind_changed"/>
+                <TextBlock Text="Loại con" Grid.Column="2" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="#E2E8F0"/>
+                <ComboBox x:Name="cb_sub" Grid.Column="3" Height="26" SelectionChanged="filter_changed"/>
+                <TextBlock Text="Tìm" Grid.Column="4" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="#E2E8F0"/>
+                <TextBox x:Name="tb_search" Grid.Column="5" Height="26" Style="{DynamicResource DarkTextBox}"/>
+                <CheckBox x:Name="cb_unused" Grid.Column="6" Content="Chỉ kiểu không dùng" Margin="16,0,0,0"
+                          VerticalAlignment="Center" Foreground="#E2E8F0" Checked="filter_changed" Unchecked="filter_changed"/>
+            </Grid>
+
+            <Grid Grid.Row="2" Margin="16,0,16,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="1. KIỂU NGUỒN - tích các kiểu cần gộp" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Grid.Column="2" Text="2. KIỂU ĐÍCH - chọn 1 dòng" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <DataGrid x:Name="dg_source" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                          SelectionMode="Extended" HeadersVisibility="Column"
+                          Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D"
+                          AlternatingRowBackground="#252538" BorderBrush="#313346" BorderThickness="1"
+                          HorizontalGridLinesBrush="#2B2D3C" VerticalGridLinesBrush="#2B2D3C"
+                          RowHeight="26" ColumnHeaderHeight="30">
+                    <DataGrid.Columns>
+                        <DataGridCheckBoxColumn Header="Tích" Binding="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
+                        <DataGridTextColumn Header="Tên kiểu" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
+                        <DataGridTextColumn Header="Thông tin" Binding="{Binding Info}" IsReadOnly="True" Width="150"/>
+                        <DataGridTextColumn Header="Đang dùng" Binding="{Binding Usage}" IsReadOnly="True" Width="76"/>
+                        <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" IsReadOnly="True" Width="80"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <DataGrid x:Name="dg_target" Grid.Row="1" Grid.Column="2" AutoGenerateColumns="False" CanUserAddRows="False"
+                          IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" SelectionChanged="target_changed"
+                          Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D"
+                          AlternatingRowBackground="#252538" BorderBrush="#313346" BorderThickness="1"
+                          HorizontalGridLinesBrush="#2B2D3C" VerticalGridLinesBrush="#2B2D3C"
+                          RowHeight="26" ColumnHeaderHeight="30">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Tên kiểu" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Thông tin" Binding="{Binding Info}" Width="150"/>
+                        <DataGridTextColumn Header="Đang dùng" Binding="{Binding Usage}" Width="76"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+
+            <Border Grid.Row="3" Background="#111827" CornerRadius="5" Padding="10,7" Margin="16,0,16,8">
+                <TextBlock x:Name="lbl_result" Foreground="#38BDF8" FontSize="11.5" TextWrapping="Wrap"
+                           Text="Tích kiểu nguồn bên trái, chọn kiểu đích bên phải rồi bấm Hợp nhất. Kiểu nguồn và đích phải cùng loại con (loại kích thước / loại view). Đối tượng trong Group hoặc do người khác giữ (Workshared) được bỏ qua."/>
+            </Border>
+
+            <Border Grid.Row="4" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,10">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Tích hết" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="check_all_click"/>
+                        <Button Content="Bỏ tích" Height="28" Padding="10,0" Margin="0,0,14,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="uncheck_all_click"/>
+                        <CheckBox x:Name="cb_purge" Content="Xoá kiểu nguồn sau khi chuyển (Purge)" IsChecked="True"
+                                  VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock x:Name="lbl_summary" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button Content="Đóng" Width="84" Margin="0,0,8,0" IsCancel="True"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="close_click"/>
+                        <Button Content="Hợp nhất" MinWidth="124"
+                                Style="{DynamicResource PrimaryButtonStyle}" Click="merge_click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

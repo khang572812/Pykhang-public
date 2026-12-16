@@ -1,0 +1,5 @@
+title: BIM Manager
+layout:
+  - ModelHealth
+  - NamingCheck
+  - StyleTransfer

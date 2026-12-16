@@ -46,13 +46,21 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock x:Name="lblSystemType" Text="Hệ thống Piping System Type:" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" Margin="0,2,0,2"/>
-                                <ComboBox x:Name="cbSystemType" Height="24" FontSize="11" IsEditable="True" Margin="0,0,0,3"/>
-                                <TextBlock Text="Bộ lọc tên hệ thống (Fallback):" Foreground="#94A3B8" FontSize="10" Margin="0,0,0,1"/>
-                                <TextBox x:Name="txtSystemFilter" Height="22" FontSize="11" Background="#1E1E2D" Foreground="#F8FAFC" BorderBrush="#383A4C" Padding="4,1"/>
+                                <!-- System Types of this system are assigned in step "Phân loại hệ"; the old
+                                     single System Type / text filter stay hidden as fallback for unclassified data. -->
+                                <TextBlock x:Name="lblSystemType" Text="Hệ thống Piping System Type:" Visibility="Collapsed"/>
+                                <ComboBox x:Name="cbSystemType" Visibility="Collapsed"/>
+                                <TextBox x:Name="txtSystemFilter" Visibility="Collapsed"/>
+                                <TextBlock Text="Quy ước dựng hệ (tab Automation):" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" Margin="0,2,0,2"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="Độ dốc (%):" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="txtBuildSlope" Grid.Column="1" Height="24" FontSize="11.5" Background="#1E1E2D" Foreground="#F8FAFC" BorderBrush="#383A4C" Padding="4,2"/>
+                                    <CheckBox x:Name="chkBuildWye" Grid.Column="2" Content="Rẽ nhánh bằng Y (không dùng Tê)" Foreground="#CBD5E1" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                </Grid>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Tham chiếu loại ống (Pipe Type):" Foreground="#94A3B8" FontSize="11" Margin="0,2,0,2"/>
+                                <TextBlock Text="Loại ống dựng hệ (Pipe Type):" Foreground="#94A3B8" FontSize="11" Margin="0,2,0,2"/>
                                 <ComboBox x:Name="cbPipeType" Height="24" FontSize="11.5" IsEditable="True"/>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
@@ -66,9 +74,9 @@
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="120"/>
                                 <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="110"/>
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="70"/>
                             </Grid.ColumnDefinitions>
@@ -144,21 +152,21 @@
                                   Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D" AlternatingRowBackground="#252538"
                                   BorderBrush="#313346" BorderThickness="1" FontSize="11.5" Margin="0,0,0,6">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Nhóm hiển thị" Binding="{Binding group}" Width="140"/>
+                                <DataGridTextColumn Header="Nhóm hiển thị" Binding="{Binding group}" Width="120"/>
                                 <DataGridTextColumn Header="Phân loại" Binding="{Binding category}" Width="80"/>
-                                <DataGridTextColumn Header="DN chính" Binding="{Binding dn}" Width="65"/>
-                                <DataGridTextColumn Header="DN giảm" Binding="{Binding dn2}" Width="65"/>
-                                <DataGridTextColumn Header="Góc" Binding="{Binding angle}" Width="50"/>
-                                <DataGridTextColumn Header="Tên hàng - Quy cách - Model" Binding="{Binding name}" Width="260"/>
-                                <DataGridTextColumn Header="Nhãn hiệu / Xuất xứ" Binding="{Binding brand}" Width="140"/>
-                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding unit}" Width="60"/>
+                                <DataGridTextColumn Header="DN chính" Binding="{Binding dn}" Width="60"/>
+                                <DataGridTextColumn Header="DN giảm" Binding="{Binding dn2}" Width="60"/>
+                                <DataGridTextColumn Header="Góc" Binding="{Binding angle}" Width="45"/>
+                                <DataGridTextColumn Header="Tên hàng - Quy cách - Model" Binding="{Binding name}" Width="*" MinWidth="200"/>
+                                <DataGridTextColumn Header="Nhãn hiệu / Xuất xứ" Binding="{Binding brand}" Width="120"/>
+                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding unit}" Width="55"/>
                                 <DataGridTextColumn Header="Mã hiệu" Binding="{Binding code}" Width="90"/>
-                                <DataGridTextColumn Header="Loại đối tượng Revit" Binding="{Binding bound_type_name}" Width="150" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Loại đối tượng Revit" Binding="{Binding bound_type_name}" Width="130" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- Detail Row Editor -->
-                        <Border Background="#1E1E2D" CornerRadius="4" Padding="10,6" Margin="0,2,0,0">
+                        <!-- Detail Row Editor: catalog rows are edited directly in the grid (P3) -->
+                        <Border x:Name="catalogDetail" Visibility="Collapsed" Background="#1E1E2D" CornerRadius="4" Padding="10,6" Margin="0,2,0,0">
                             <StackPanel>
                                 <TextBlock Text="CHỈNH SỬA CHI TIẾT DÒNG QUY CÁCH ĐANG CHỌN (SELECTED ROW DETAIL)" Foreground="#38BDF8" FontSize="10.5" FontWeight="Bold" Margin="0,0,0,4"/>
                                 <Grid>

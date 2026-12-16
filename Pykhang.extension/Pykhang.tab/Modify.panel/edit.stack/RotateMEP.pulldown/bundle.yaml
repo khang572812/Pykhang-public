@@ -1,0 +1,6 @@
+title: "Rotate 45°"
+tooltip: "Xoay nhóm phần tử MEP 45° quanh trục kết nối ngoài: Clockwise, Anticlockwise."
+author: "Pykhang"
+layout:
+  - RotateCW45
+  - RotateCCW45

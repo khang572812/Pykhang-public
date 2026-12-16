@@ -15,6 +15,10 @@ CHOICE_GUID = '05f83990-372c-4d83-9b88-d966327c952a'
 GROUP = DB.RoutingPreferenceRuleGroupType.Junctions
 
 
+class GeometryError(ValueError):
+    """Bad branch/main geometry: no Tap family can fix it, so fail fast."""
+
+
 class TapFailures(DB.IFailuresPreprocessor):
     """Never leave a failed candidate waiting in a modal failure dialog."""
     def __init__(self):
@@ -262,8 +266,12 @@ def _execute_attempt(doc, main_id, branch_id, build, candidate_id, keep):
                 doc.Regenerate()
             result = build()
             doc.Regenerate()
-            _verify(doc, result, main_id, branch_id, candidate_id,
-                    ext_links_before=ext_links_before, coatings_before=coatings_before)
+            probed = _verify(doc, result, main_id, branch_id, candidate_id,
+                             ext_links_before=ext_links_before, coatings_before=coatings_before)
+            if not keep:
+                # Probe only: skip the costly Commit (full-model regenerate); the
+                # real keep=True run still commits and verifies again.
+                raise _TrialComplete(probed.GetTypeId())
             for manager, snapshot in routing:
                 _replace_rules(manager, snapshot)
             if keep and candidate_id is not None:
@@ -309,6 +317,18 @@ def _try_builders(doc, main_id, branch_id, builders, candidate_id=None, keep=Fal
     raise last_error
 
 
+def _routing_taps(doc, main):
+    """Tap families named in the main Type's Junction routing, in routing order."""
+    manager = doc.GetElement(main.GetTypeId()).RoutingPreferenceManager
+    category = category_for(main)
+    result = []
+    for index in range(manager.GetNumberOfRules(GROUP)):
+        symbol = doc.GetElement(manager.GetRule(GROUP, index).MEPPartId)
+        if is_tap(symbol, category) and symbol.Id not in [t.Id for t in result]:
+            result.append(symbol)
+    return result
+
+
 def connect(doc, main_id, branch_id, build, direct_build=None):
     """Prefer direct fitting, then geometry fallback; keep working routing/saved choice in one pass."""
     main, branch = doc.GetElement(main_id), doc.GetElement(branch_id)
@@ -320,8 +340,26 @@ def connect(doc, main_id, branch_id, build, direct_build=None):
     try:
         symbol_id, _ = _try_builders(doc, main_id, branch_id, builders, keep=True)
         return symbol_id
+    except GeometryError:
+        # Geometry is wrong for every family; skip the slow per-family probes.
+        raise
     except Exception as existing_error:
         logger.debug('Existing Tap routing: {}'.format(existing_error))
+        routing_taps = _routing_taps(doc, main)
+        if routing_taps:
+            # Routing already names a Tap: retry only those (Tap-only routing,
+            # no size limits, Co rebuilt) instead of probing every loaded family.
+            last = existing_error
+            for symbol in routing_taps:
+                try:
+                    symbol_id, _ = _try_builders(doc, main_id, branch_id, builders,
+                                                 symbol.Id, keep=True)
+                    return symbol_id
+                except GeometryError:
+                    raise
+                except Exception as ex:
+                    last = ex
+            raise ValueError('Không nối được bằng Tap trong Routing Preferences.\n{}'.format(last))
 
     main, branch = doc.GetElement(main_id), doc.GetElement(branch_id)
     owner = doc.GetElement(main.GetTypeId())
@@ -342,6 +380,11 @@ def connect(doc, main_id, branch_id, build, direct_build=None):
             except Exception as ex:
                 logger.debug('Saved Tap is incompatible: {}'.format(ex))
             break
+
+    if len(candidates) == 1:
+        # Nothing to choose between: skip probing, go straight to the real run.
+        symbol_id, _ = _try_builders(doc, main_id, branch_id, builders, candidates[0].Id, keep=True)
+        return symbol_id
 
     # Probe candidates: prefer direct_build across all candidates before fallback build.
     valid, active_builder, errors = [], builders[0], []

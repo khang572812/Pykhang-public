@@ -21,7 +21,8 @@ from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
 from Autodesk.Revit.DB.Structure import StructuralType
 from System.Collections.Generic import List
 import conn_utils
-from unit_converter import mm_to_feet
+import failure_log
+from unit_converter import mm_to_feet, feet_to_mm
 
 logger = script.get_logger()
 
@@ -34,10 +35,8 @@ class PipeSelectionFilter(UI.Selection.ISelectionFilter):
         return True
 
 
-class WarningSwallower(DB.IFailuresPreprocessor):
-    def PreprocessFailures(self, failuresAccessor):
-        failuresAccessor.DeleteAllWarnings()
-        return DB.FailureProcessingResult.Continue
+# Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
+WarningSwallower = failure_log.FailureRecorder
 
 
 def _run_branch_tx(doc, group_name, tx_name, action_fn, alert_title=None):
@@ -741,6 +740,69 @@ def run_connect_1y1e_type1(uidoc):
 # ==============================================================================
 # 4. 1Y + 1E TYPE 2 (ỐNG NHÁNH VUÔNG GÓC - CÙNG CAO ĐỘ)
 # ==============================================================================
+def connect_1y1e_type2(doc, pipe_branch, pipe_main, wye_sym=None, offset_mm=600.0, sys_type_id=None):
+    """Nối nhánh vuông góc cùng mặt bằng vào ống chính bằng 1 Wye 45° + 1 Co 45°.
+
+    Chạy trong Transaction của nơi gọi; trả về Id các phần tử mới. Lỗi thì raise.
+    """
+    c_m = pipe_main.Location.Curve
+    c_b = pipe_branch.Location.Curve
+    mp0 = c_m.GetEndPoint(0)
+    bp0, bp1 = c_b.GetEndPoint(0), c_b.GetEndPoint(1)
+
+    u_m = get_main_flow_direction(doc, pipe_main)
+    bp_near = bp0 if c_m.Distance(bp0) < c_m.Distance(bp1) else bp1
+
+    p_int = mp0 + u_m.Multiply((bp_near - mp0).DotProduct(u_m))
+    v_side = bp_near - p_int
+    if v_side.GetLength() < mm_to_feet(1):
+        # Nhánh chạm đúng trục ống chính (dựng từ CAD): lấy hướng theo thân nhánh.
+        bp_far = bp1 if bp_near.IsAlmostEqualTo(bp0) else bp0
+        v_side = bp_far - bp_near
+        v_side = v_side - u_m.Multiply(v_side.DotProduct(u_m))
+    v_side = v_side.Normalize()
+
+    wye_sym = wye_sym or get_wye_symbol(doc, pipe_main)
+    if not wye_sym:
+        raise Exception("Không tìm thấy Family Wye 45° trong dự án.")
+
+    pipe_type = pipe_main.PipeType
+    # Pipe chưa vào hệ (MEPSystem rỗng) vẫn mang loại hệ trong tham số; không dùng Id của PipeType.
+    if sys_type_id is None:
+        sys_type_id = pipe_main.get_Parameter(DB.BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM).AsElementId()
+    if sys_type_id == DB.ElementId.InvalidElementId and pipe_main.MEPSystem:
+        sys_type_id = pipe_main.MEPSystem.GetTypeId()
+    lvl_id = pipe_main.LevelId if pipe_main.LevelId != DB.ElementId.InvalidElementId else DB.ElementId(311)
+
+    d_main = pipe_main.Diameter
+    d_branch = pipe_branch.Diameter
+
+    S = mm_to_feet(offset_mm)  # Khoảng cách từ tim ống chính tới co 45° (mặc định 600 mm)
+    P_wye = p_int - u_m.Multiply(S)
+
+    wye, c_br, c_rs, c_re = place_and_orient_wye(doc, P_wye, u_m, v_side, wye_sym, d_main, d_branch, roll_up=False)
+
+    P_turn = p_int + v_side.Multiply(S)
+    trim_branch_pipe(pipe_branch, bp_near, P_turn)
+
+    p_45 = Pipe.Create(doc, sys_type_id, pipe_type.Id, lvl_id, c_br.Origin, P_turn)
+    p_45.get_Parameter(DB.BuiltInParameter.RBS_PIPE_DIAMETER_PARAM).Set(d_branch)
+    doc.Regenerate()
+
+    el = _create_verified_elbow(
+        doc,
+        get_open_c_nearest(p_45, P_turn),
+        get_open_c_nearest(pipe_branch, P_turn),
+        label="Co 45° (1Y + 1E Type 2)",
+    )
+
+    c_45 = get_open_c_nearest(p_45, c_br.Origin)
+    _connect_and_verify(doc, c_45, c_br, label="Kết nối ống nhánh vào Tê Y (1Y + 1E Type 2)")
+
+    p_right = split_and_connect_main_pipe(doc, pipe_main, c_rs, c_re, u_m)
+    return [wye.Id, el.Id, p_45.Id, p_right.Id]
+
+
 def run_connect_1y1e_type2(uidoc):
     """Nối ống nhánh VUÔNG GÓC vào ống chính (1 Wye 45° + 1 Co 45° cùng mặt phẳng) (Lặp liên tục đến khi bấm ESC)."""
     doc = uidoc.Document
@@ -757,57 +819,15 @@ def run_connect_1y1e_type2(uidoc):
             forms.alert("Vui lòng chọn 2 ống khác nhau.", title="Connect 1Y + 1E Type 2")
             continue
 
-        c_m = pipe_main.Location.Curve
-        c_b = pipe_branch.Location.Curve
-        mp0, mp1 = c_m.GetEndPoint(0), c_m.GetEndPoint(1)
-        bp0, bp1 = c_b.GetEndPoint(0), c_b.GetEndPoint(1)
-
-        u_m = get_main_flow_direction(doc, pipe_main)
-        bp_near = bp0 if c_m.Distance(bp0) < c_m.Distance(bp1) else bp1
-        bp_far = bp1 if bp_near == bp0 else bp0
-
-        p_int = mp0 + u_m.Multiply((bp_near - mp0).DotProduct(u_m))
-        v_side = (bp_near - p_int).Normalize()
-
         wye_sym = get_wye_symbol(doc, pipe_main)
         if not wye_sym:
             forms.alert("Không tìm thấy Family Wye 45° trong dự án.", title="Connect 1Y + 1E Type 2")
             continue
 
-        pipe_type = pipe_main.PipeType
-        sys_type_id = pipe_main.MEPSystem.GetTypeId() if pipe_main.MEPSystem else pipe_main.GetTypeId()
-        lvl_id = pipe_main.LevelId if pipe_main.LevelId != DB.ElementId.InvalidElementId else DB.ElementId(311)
-
-        d_main = pipe_main.Diameter
-        d_branch = pipe_branch.Diameter
-
         selected_ids = []
 
         def _do_1y1e_type2():
-            S = mm_to_feet(600)  # Khoảng cách tối thiểu từ tim ống chính tới co 45°
-            P_wye = p_int - u_m.Multiply(S)
-
-            wye, c_br, c_rs, c_re = place_and_orient_wye(doc, P_wye, u_m, v_side, wye_sym, d_main, d_branch, roll_up=False)
-
-            P_turn = p_int + v_side.Multiply(S)
-            trim_branch_pipe(pipe_branch, bp_near, P_turn)
-
-            p_45 = Pipe.Create(doc, sys_type_id, pipe_type.Id, lvl_id, c_br.Origin, P_turn)
-            p_45.get_Parameter(DB.BuiltInParameter.RBS_PIPE_DIAMETER_PARAM).Set(d_branch)
-            doc.Regenerate()
-
-            el = _create_verified_elbow(
-                doc,
-                get_open_c_nearest(p_45, P_turn),
-                get_open_c_nearest(pipe_branch, P_turn),
-                label="Co 45° (1Y + 1E Type 2)",
-            )
-
-            c_45 = get_open_c_nearest(p_45, c_br.Origin)
-            _connect_and_verify(doc, c_45, c_br, label="Kết nối ống nhánh vào Tê Y (1Y + 1E Type 2)")
-
-            p_right = split_and_connect_main_pipe(doc, pipe_main, c_rs, c_re, u_m)
-            selected_ids.extend([wye.Id, el.Id, p_45.Id, p_right.Id])
+            selected_ids.extend(connect_1y1e_type2(doc, pipe_branch, pipe_main, wye_sym))
             return "Connect 1Y + 1E Type 2 thanh cong!"
 
         if _run_branch_tx(doc, "[PYKHANG] 1 Y + 1 Elbow Type 2", "Connect 1Y + 1E Type 2", _do_1y1e_type2):

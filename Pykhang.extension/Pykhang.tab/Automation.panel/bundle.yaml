@@ -1,0 +1,11 @@
+title: "Automation"
+tooltip: "Dựng mô hình hệ thống MEP tự động từ bản vẽ AutoCAD (CAD Link)."
+author: "Pykhang"
+layout:
+  - HvacDucting
+  - HvacPiping
+  - Pccc
+  - PlSupply
+  - PlSanitary
+  - CableTray
+  - CadBlockToFamily

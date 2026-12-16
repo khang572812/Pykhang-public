@@ -1,0 +1,6 @@
+title: "System Type"
+tooltip: "Công cụ System Type: Copy System (gán System Type/Type từ phần tử nguồn), Delete System (xóa PipingSystem/MechanicalSystem)."
+author: "Pykhang"
+layout:
+  - CopySystem
+  - DeleteSystem

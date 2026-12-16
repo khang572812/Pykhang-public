@@ -23,4 +23,4 @@ Sau khi cài sẽ có tab **Pykhang** và **Pykhang Manage** trên ribbon.
 Công cụ chỉnh sửa trực tiếp mô hình. Lưu file trước khi chạy lệnh lớn; mọi lệnh
 đều có thể Undo trong Revit.
 
-Phiên bản: main@03533b3
+Phiên bản: main@ff1263b

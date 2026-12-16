@@ -3,20 +3,13 @@
 from Autodesk.Revit import DB
 from manage_geometry import layout_offsets, unique_name, parse_color
 from unit_converter import mm_to_feet
+import failure_log
 
 TOLERANCE = 1e-5  # feet, about 0.003 mm
 
 
 def element_key(element):
     return int(element.Id.Value)
-
-
-class _RollbackErrors(DB.IFailuresPreprocessor):
-    def PreprocessFailures(self, accessor):
-        if any(m.GetSeverity() == DB.FailureSeverity.Error
-               for m in accessor.GetFailureMessages()):
-            return DB.FailureProcessingResult.ProceedWithRollBack
-        return DB.FailureProcessingResult.Continue
 
 
 def atomic(doc, name, action, verify=None):
@@ -27,13 +20,15 @@ def atomic(doc, name, action, verify=None):
         group.Start()
         transaction.Start()
         options = transaction.GetFailureHandlingOptions()
-        options.SetFailuresPreprocessor(_RollbackErrors())
+        recorder = failure_log.FailureRecorder(delete_warnings=False)
+        options.SetFailuresPreprocessor(recorder)
         options.SetClearAfterRollback(True)
         transaction.SetFailureHandlingOptions(options)
         result = action()
         doc.Regenerate()
         if transaction.Commit() != DB.TransactionStatus.Committed:
-            raise RuntimeError(u"Revit không chấp nhận thay đổi. Đã hoàn tác lệnh.")
+            raise RuntimeError(u"Revit không chấp nhận thay đổi. Đã hoàn tác lệnh."
+                               + failure_log.error_suffix(recorder))
         if verify:
             verify(result)
         if group.Assimilate() != DB.TransactionStatus.Committed:
@@ -175,6 +170,7 @@ def change_level(doc, elements, target):
                     watched[element_key(peer.Owner)] = peer.Owner
     for key, element in watched.items():
         before[key] = geometry_snapshot(element)
+    skipped = set()
 
     def action():
         changed = []
@@ -183,6 +179,12 @@ def change_level(doc, elements, target):
             if level.AsElementId() == target.Id:
                 continue
             if not level.Set(target.Id):
+                # Revit refuses the schedule-only level of connected MEP fittings;
+                # their level follows the connected curves, so leave them unchanged.
+                if getattr(level.Definition, 'BuiltInParameter', None) == \
+                        DB.BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM:
+                    skipped.add(element.Id)
+                    continue
                 raise RuntimeError(u"Không gán được Level cho {}.".format(element_key(element)))
             doc.Regenerate()
             original = before[element_key(element)]['points']
@@ -204,6 +206,8 @@ def change_level(doc, elements, target):
             if not _same_snapshot(before[key], geometry_snapshot(doc.GetElement(DB.ElementId(key)))):
                 raise RuntimeError(u"Hình học/kết nối của {} đã thay đổi; đã hoàn tác toàn bộ.".format(key))
         for element in elements:
+            if element.Id in skipped:
+                continue
             if level_parameters(doc.GetElement(element.Id))[0].AsElementId() != target.Id:
                 raise RuntimeError(u"Hậu kiểm Level không đạt; đã hoàn tác.")
         for key, identifier in hosts.items():
@@ -360,29 +364,37 @@ def create_3d_views(doc, elements=None, levels=None, margin_mm=500, top_height_m
              if t.ViewFamily == DB.ViewFamily.ThreeDimensional]
     if not types:
         raise ValueError(u"Dự án không có loại View 3D.")
-    lo, hi = bounds(model_points(doc, elements))
     margin = mm_to_feet(margin_mm)
     ranges = []
     if levels:
+        # XY comes from Revit's own model extent inside action(); scanning every
+        # element's bounding box is slow on large models.
         all_levels = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.ProjectElevation)
         for level in levels:
             higher = [l.ProjectElevation for l in all_levels if l.ProjectElevation > level.ProjectElevation + TOLERANCE]
             top = higher[0] if higher else level.ProjectElevation + mm_to_feet(top_height_mm)
-            ranges.append((name + ' - ' + level.Name, DB.XYZ(lo.X, lo.Y, level.ProjectElevation), DB.XYZ(hi.X, hi.Y, top)))
+            ranges.append((name + ' - ' + level.Name, level.ProjectElevation, top))
     else:
+        lo, hi = bounds(model_points(doc, elements))
         ranges.append((name, lo, hi))
     names = set(v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.View))
 
     def action():
         created = []
         for label, lower, upper in ranges:
+            view = DB.View3D.CreateIsometric(doc, types[0].Id)
+            if levels:
+                view.IsSectionBoxActive = True
+                extent = view.GetSectionBox()
+                corners = box_points(extent)
+                lower = DB.XYZ(min(p.X for p in corners), min(p.Y for p in corners), lower)
+                upper = DB.XYZ(max(p.X for p in corners), max(p.Y for p in corners), upper)
             box = DB.BoundingBoxXYZ()
             # A thin selected object still needs a non-zero section box in every axis.
             box.Min = DB.XYZ(lower.X - margin, lower.Y - margin, lower.Z - margin)
             box.Max = DB.XYZ(max(upper.X + margin, box.Min.X + 0.01),
                              max(upper.Y + margin, box.Min.Y + 0.01),
                              max(upper.Z + margin, box.Min.Z + 0.01))
-            view = DB.View3D.CreateIsometric(doc, types[0].Id)
             view.Name = unique_name(label, names)
             view.SetSectionBox(box)
             view.IsSectionBoxActive = True

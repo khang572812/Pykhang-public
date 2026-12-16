@@ -26,6 +26,25 @@
             </Border>
 
             <StackPanel Grid.Row="1" Margin="16,14,16,12">
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Cụm mẫu" VerticalAlignment="Center" Foreground="#E2E8F0"/>
+                    <ComboBox x:Name="cb_preset" Grid.Column="1" Height="28"
+                              VerticalContentAlignment="Center"
+                              ToolTip="Chọn cụm đã lưu để điền nhanh thiết bị, bích, hướng và góc xoay"/>
+                    <Button Grid.Column="2" Content="Lưu" Margin="8,0,0,0" Height="28" Width="52"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="save_preset_click"
+                            ToolTip="Lưu lựa chọn hiện tại thành cụm mẫu"/>
+                    <Button Grid.Column="3" Content="Xóa" Margin="6,0,0,0" Height="28" Width="52"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="delete_preset_click"
+                            ToolTip="Xóa cụm mẫu đang chọn"/>
+                </Grid>
+
                 <TextBlock Text="CHỌN FAMILY (Tự chọn Type đúng đường kính ống)"
                            Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,0,8"/>
 
@@ -83,7 +102,7 @@
 
                 <Border Background="#111827" CornerRadius="5" Padding="10">
                     <TextBlock Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" LineHeight="16"
-                               Text="Bấm Chèn vào ống rồi click trực tiếp lên thân ống thẳng (ESC để kết thúc). Tự động cắt ống theo đúng chiều dài bích – van – bích và đấu nối hai đầu."/>
+                               Text="Bấm Chèn vào ống rồi click trực tiếp lên thân ống thẳng (ESC để kết thúc). Tự động cắt ống theo đúng chiều dài bích – van – bích và đấu nối hai đầu. Nếu đoạn ống còn lại ở một đầu ngắn hơn 50 mm thì cụm đặt sát đầu ống (nối thẳng vào phụ kiện/thiết bị ở đó)."/>
                 </Border>
             </StackPanel>
 

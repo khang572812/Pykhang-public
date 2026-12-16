@@ -4,3 +4,4 @@ author: "Pykhang"
 layout:
   - CanvasBothEnds
   - PlaceFanOnDuct
+  - EquipmentName

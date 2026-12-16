@@ -12,6 +12,7 @@ from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
 import conn_utils
+import failure_log
 from unit_converter import mm_to_feet
 
 logger = script.get_logger()
@@ -35,10 +36,8 @@ class PipeSelectionFilter(UI.Selection.ISelectionFilter):
         return True
 
 
-class WarningSwallower(DB.IFailuresPreprocessor):
-    def PreprocessFailures(self, failuresAccessor):
-        failuresAccessor.DeleteAllWarnings()
-        return DB.FailureProcessingResult.Continue
+# Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
+WarningSwallower = failure_log.FailureRecorder
 
 
 def find_sanitary_connector(elem):

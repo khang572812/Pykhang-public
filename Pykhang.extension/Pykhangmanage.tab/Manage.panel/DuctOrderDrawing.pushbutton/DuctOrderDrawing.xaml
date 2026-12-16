@@ -67,6 +67,9 @@
               <ComboBox x:Name="cbSourcePlan"/>
               <TextBlock Text="Khổ giấy"/>
               <ComboBox x:Name="cbPaper"/>
+              <TextBlock Text="FFL = Level mặt bằng nguồn + (mm)"/>
+              <TextBox x:Name="txtFflOffset" Text="0"
+                       ToolTip="Độ dày hoàn thiện sàn so với Level. BOD trên mặt bằng = đáy ống − FFL."/>
             </StackPanel>
             <StackPanel Grid.Column="2">
               <TextBlock Text="Tên tuyến / hạng mục"/>

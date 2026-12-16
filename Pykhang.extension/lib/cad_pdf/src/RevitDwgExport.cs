@@ -8,7 +8,7 @@ namespace Pykhang.CadPdf;
 
 public static class RevitDwgExport
 {
-	public static List<SheetPlan> Run(Document doc, VieExportOptions opt, string tempDir, ExportReport report, Action<int, int, string> progress)
+	public static List<SheetPlan> Run(Document doc, ExportOptions opt, string tempDir, ExportReport report, Action<int, int, string> progress)
 	{
 		List<SheetPlan> list = new List<SheetPlan>();
 		Directory.CreateDirectory(tempDir);
@@ -58,7 +58,7 @@ public static class RevitDwgExport
 					{
 						ExportCollector.CollectFrame(doc, sheetPlan);
 					}
-					string text = "vie_" + num.ToString("D4");
+					string text = "pykhang_" + num.ToString("D4");
 					List<ElementId> views = new List<ElementId> { item3.Id };
 					HashSet<string> before = SnapDwg(tempDir);
 					bool flag = doc.Export(tempDir, text, views, dWGExportOptions);
@@ -182,7 +182,7 @@ public static class RevitDwgExport
 		return null;
 	}
 
-	public static DWGExportOptions BuildOptions(Document doc, VieExportOptions opt)
+	public static DWGExportOptions BuildOptions(Document doc, ExportOptions opt)
 	{
 		DWGExportOptions dWGExportOptions = new DWGExportOptions();
 		dWGExportOptions.Colors = (opt.TrueColor ? ExportColorMode.TrueColorPerView : ExportColorMode.IndexColors);
@@ -213,7 +213,7 @@ public static class RevitDwgExport
 		};
 	}
 
-	private static void ApplyLinkOverrides(Document doc, VieExportOptions opt, List<ExportItem> items, ExportReport report)
+	private static void ApplyLinkOverrides(Document doc, ExportOptions opt, List<ExportItem> items, ExportReport report)
 	{
 		if (opt.CadLink == LinkColorMode.Keep && opt.RevitLink == LinkColorMode.Keep)
 		{

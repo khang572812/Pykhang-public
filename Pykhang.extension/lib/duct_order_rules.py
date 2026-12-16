@@ -8,6 +8,13 @@ MODES = ('mitered', 'radius', 'neck', 'exclude', 'pending')
 POLICIES = ('ask', 'per_element', 'highest', 'parameter')
 EI_VALUES = ('EI30', 'EI45', 'EI60', 'EI90', 'EI120')
 
+# Labels shown in MEP Setting and in its Excel export.
+MODE_LABELS = {'mitered': 'Co vuông / Turning vanes', 'radius': 'Co cong có bán kính trong',
+               'neck': 'Nối chân chữ nhật (CNNC)',
+               'exclude': 'Loại riêng phụ kiện khỏi đơn', 'pending': 'Chờ bổ sung ánh xạ'}
+POLICY_LABELS = {'ask': 'Hỏi khi gặp nhiều cấp EI', 'per_element': 'Chọn riêng từng phụ kiện',
+                 'highest': 'Lấy EI cao hơn', 'parameter': 'Đọc parameter EI phụ kiện'}
+
 
 def defaults():
     # This specific Family was inspected and confirmed by the user. It is a

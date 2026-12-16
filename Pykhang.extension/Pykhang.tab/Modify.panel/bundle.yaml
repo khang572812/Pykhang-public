@@ -1,9 +1,7 @@
 title: "Modify"
-tooltip: "Các công cụ hiệu chỉnh hướng & vị trí MEP 3D: Align in 3D, Align Branch, Xoay +/- 45°."
+tooltip: "Các công cụ hiệu chỉnh MEP 3D: Align (3D/Branch), Xoay ±45°, Bloom, Set Distance, Cut Gap, Trim, System Type (Copy/Delete System), MEP Left-Right, MEP Bypass."
 author: "Pykhang"
 layout:
-  - Align3D
-  - AlignBranch
-  - ---
-  - RotateCW45
-  - RotateCCW45
+  - edit
+  - tools1
+  - tools2

@@ -8,6 +8,8 @@ by Excel's mc:Ignorable attributes (ElementTree can silently discard them).
 from __future__ import unicode_literals
 import copy
 import hashlib
+import pk_resources
+import duct_stiffening as stiffening
 import json
 import math
 import os
@@ -36,8 +38,7 @@ HEADERS = ['STT', 'Số lượng', 'TYPE', 'SIZE', 'L/R (mm)', 'THK (mm)',
 
 
 def template_path():
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
-        'Pykhangmanage.tab', 'Resources', 'Excel Template', 'Export', 'Duct oder Teamplate.xlsx'))
+    return pk_resources.DUCT_ORDER_TEMPLATE
 
 
 def children(node, name):
@@ -164,6 +165,33 @@ def table_sheet(rows, widths):
     return sheet
 
 
+def stiffening_sheet():
+    """Editable lookup table read by the 'Tăng cứng (tra cứu)' formulas of Data_Revit."""
+    sheet = new_sheet()
+    sheet.put('A1', 'TRA CỨU TĂNG CỨNG ỐNG GIÓ (ỐNG THẲNG CHỮ NHẬT)', style=18)
+    sheet.put('A2', 'Sửa trực tiếp bảng dưới theo hồ sơ dự án; ghi chú trong Data_Revit, Detail và DHCT tự cập nhật. '
+                    'Biên tính bằng mm nguyên và bao gồm cả hai đầu; ô "đến" để trống = không giới hạn. '
+                    'Nhóm "Chống cháy" = dòng có cấp EI. Muốn dùng cho mọi lần xuất: thêm sheet này vào file mẫu duct_order.xlsx.',
+              style=138)
+    add(add(sheet.root, 'mergeCells', {'count': 2}), 'mergeCell', {'ref': 'A1:G1'})
+    add(first(sheet.root, 'mergeCells'), 'mergeCell', {'ref': 'A2:G3'})
+    for j, header in enumerate(stiffening.HEADERS, 1):
+        sheet.put(column(j)+'4', header, style=18)
+    for i, rule in enumerate(stiffening.DEFAULT_RULES, stiffening.FIRST_ROW):
+        for j, value in enumerate(rule, 1):
+            sheet.put(column(j)+text(i), '' if value is None else value, style=138)
+    for i in range(1, stiffening.LAST_ROW+1):
+        sheet.row(i).setAttribute('ht', '42' if i == 2 else '22')
+        sheet.row(i).setAttribute('customHeight', '1')
+    for i, width in enumerate(stiffening.WIDTHS, 1):
+        add(first(sheet.root, 'cols'), 'col', {'min':i,'max':i,'width':width,'customWidth':1})
+    first(sheet.root, 'dimension').setAttribute('ref', 'A1:G'+text(stiffening.LAST_ROW))
+    pane = first(first(first(sheet.root, 'sheetViews'), 'sheetView'), 'pane')
+    pane.setAttribute('ySplit', '4')
+    pane.setAttribute('topLeftCell', 'A5')
+    return sheet
+
+
 def key_for(group):
     from duct_order import PART_FIELDS
     data = [group.get(field, '') for field in PART_FIELDS]
@@ -186,10 +214,11 @@ def size_text(value):
 
 def raw_values(group):
     measure = 'R'+text(whole_mm(group['radius'])) if group.get('radius') else whole_mm(group.get('length', ''))
+    route_label = group.get('tuyen') or ', '.join(text(v) for v in group.get('routes', ()))
     return [group['number'], group['quantity'], group['code'], size_text(group['size']), measure,
             group['thickness'], group['joint_a'], group['joint_b'], group.get('ei', ''),
-            notes_text(group), ', '.join(text(v) for v in group['routes']),
-            ', '.join(text(v) for v in group['ids']), group.get('family_type', ''),
+            notes_text(group), route_label,
+            ', '.join(text(v) for v in group.get('ids', ())), group.get('family_type', ''),
             group.get('status', ''), group.get('angle', ''), group.get('offset', ''),
             group.get('length', ''), group.get('radius', ''), group.get('width', ''),
             group.get('height', ''), key_for(group), group.get('geometry_signature', '')]
@@ -201,8 +230,22 @@ def shift_ref(value, extra):
         int(m.group(2))+extra if int(m.group(2)) >= 62 else int(m.group(2))), value)
 
 
+def _order_entries(groups):
+    from duct_order import UNKNOWN_ROUTE
+    entries, current, route_no = [], None, 0
+    for idx, group in enumerate(groups):
+        title = (group.get('tuyen') or '').strip() or UNKNOWN_ROUTE
+        if title != current:
+            current = title
+            route_no += 1
+            entries.append(('header', 'TUYẾN {} - {}'.format(route_no, title), None))
+        entries.append(('group', idx, group))
+    return entries
+
+
 def prepare_order(sheet, groups):
-    count = max(45, len(groups))
+    entries = _order_entries(groups)
+    count = max(45, len(entries))
     extra = count-45
     prototype = sheet.rows[18].cloneNode(True)
     # Insert before the template footer. The original table has a sample
@@ -237,23 +280,28 @@ def prepare_order(sheet, groups):
             sheet.row(row, prototype)
         # Retain the template grid for later manual entry, but do not print
         # dozens of empty ordering rows on small exports.
-        sheet.row(row).setAttribute('hidden', '1' if i >= max(1,len(groups)) else '0')
+        sheet.row(row).setAttribute('hidden', '1' if i >= max(1,len(entries)) else '0')
         for c in range(1, 19):
             sheet.put(column(c)+text(row), '')
-        if i >= len(groups):
+        if i >= len(entries):
             continue
-        group = groups[i]
+        kind, info, group = entries[i]
+        if kind == 'header':
+            sheet.row(row).setAttribute('ht', '30')
+            sheet.row(row).setAttribute('customHeight', '1')
+            sheet.put('H'+text(row), info)
+            continue
         # The corporate form uses 12 pt Times in a narrow notes column.
         # Reserve enough wrapped lines; a 15 pt/40-character estimate clips
         # turning-vane and direction notes in native Excel print output.
-        sheet.row(row).setAttribute('ht',text(min(409,max(30,18*math.ceil(len(notes_text(group))/30.0)))))
+        sheet.row(row).setAttribute('ht',text(min(409,max(30,18*math.ceil(len(full_notes(group))/30.0)))))
         sheet.row(row).setAttribute('customHeight','1')
-        detail = i+3
+        detail = info+3
         values = raw_values(group)
         code = '-'.join(v for v in (group.get('ei', ''), group['code']) if v)+'-'
         for dest, source, cached in [('G','B',group['number']),('I','E',values[3]),
                 ('J','F',values[4]),('N','C',group['quantity']),('O','G',group['thickness']),
-                ('Q','H',joint_text(group)),('R','I',notes_text(group))]:
+                ('Q','H',joint_text(group)),('R','I',full_notes(group))]:
             sheet.put(dest+text(row), cached, "'Detail'!{}{}".format(source, detail))
         sheet.put('H'+text(row), code,
             'IF(\'Detail\'!M{0}="","",\'Detail\'!M{0}&"-")&\'Detail\'!D{0}&"-"'.format(detail))
@@ -285,6 +333,11 @@ def prepare_order(sheet, groups):
 def joint_text(group):
     a, b = group['joint_a'], group['joint_b']
     return a if a == b else '{}-{}'.format(a, b)
+
+
+def full_notes(group):
+    """Fabrication note including the stiffening found in the lookup sheet (cached value)."""
+    return stiffening.notes_value(notes_text(group), group.get('_stiffening', ''))
 
 
 def notes_text(group):
@@ -327,9 +380,9 @@ def prepare_detail(sheet, groups, note_style, raw_count=None):
         sheet.put('H'+text(i), joint_text(group),
                   'IF({0}={1},{0},{0}&"-"&{1})'.format(a, b))
         note = lookup('J')
-        sheet.put('I'+text(i), notes_text(group),
+        sheet.put('I'+text(i), full_notes(group),
             'IF({0}="","",{0})'.format(note),style=note_style)
-        sheet.row(i).setAttribute('ht',text(min(409,max(15.75,15*math.ceil(len(notes_text(group))/26.0)))))
+        sheet.row(i).setAttribute('ht',text(min(409,max(15.75,15*math.ceil(len(full_notes(group))/26.0)))))
         sheet.row(i).setAttribute('customHeight','1')
         sheet.put('N'+text(i), '{}x{}'.format(group.get('width',''),group.get('height','')),
                   'IF(OR(O{0}="",P{0}=""),"",O{0}&"x"&P{0})'.format(i))
@@ -382,6 +435,13 @@ def write(path, groups, issues, model, selected_count, template=None):
         formats.setAttribute('count',text(note_style+1))
         if 17 not in order_sheet.rows or 63 not in order_sheet.rows or 3 not in detail_sheet.rows:
             raise ValueError('Bố cục template không khớp vùng đặt hàng đã cấu hình.')
+        # Stiffening rules: the template's own lookup sheet when it has one, else a default sheet.
+        # Cached values use the default rules; Excel recalculates on open (fullCalcOnLoad).
+        own_rules = stiffening.SHEET in paths
+        cache_rules = [] if own_rules else stiffening.DEFAULT_RULES
+        for g in data_rows:
+            g['_stiffening'] = stiffening.lookup(cache_rules, g.get('code'), g.get('ei', ''),
+                                                 g.get('width'), g.get('length'))
         extra = prepare_order(order_sheet, groups)
         drawing = prepare_detail(detail_sheet, groups, note_style, len(data_rows))
         patches = {paths['DHCT']:xml(order_sheet.doc), paths['Detail']:xml(detail_sheet.doc), 'xl/styles.xml':xml(styles)}
@@ -389,9 +449,12 @@ def write(path, groups, issues, model, selected_count, template=None):
                          [8,10,10,28,14,12,12,12,10,55,12,35,50,45,12,14,16,20,12,12,30,45])
         for i,width in [(24,25),(25,55)]:
             add(first(raw.root,'cols'),'col',{'min':i,'max':i,'width':width,'customWidth':1})
+        add(first(raw.root,'cols'),'col',{'min':23,'max':23,'width':28,'customWidth':1})
+        raw.put('W1', 'Tăng cứng (tra cứu)', style=18)
         for i,g in enumerate(data_rows,2):
-            raw.put('J'+text(i),notes_text(g),style=note_style)
-            raw.row(i).setAttribute('ht',text(min(409,max(24,15*math.ceil(len(notes_text(g))/50.0)))))
+            raw.put('W'+text(i), g['_stiffening'], stiffening.lookup_formula(i), style=note_style)
+            raw.put('J'+text(i), full_notes(g), stiffening.notes_formula(notes_text(g), 'W'+text(i)), style=note_style)
+            raw.row(i).setAttribute('ht',text(min(409,max(24,15*math.ceil(len(full_notes(g))/50.0)))))
         raw.put('X1', 'Model', style=18)
         raw.put('Y1', model, style=138)
         raw.put('X2', 'Phần tử được chọn', style=18)
@@ -416,6 +479,8 @@ def write(path, groups, issues, model, selected_count, template=None):
             checks.put('B'+text(i),row[1],style=note_style)
             checks.row(i).setAttribute('ht',text(min(409,max(24,15*math.ceil(len(row[1])/95.0)))))
         pending = [(DATA,raw,False,None),('Kiểm tra',checks,False,None)]
+        if not own_rules:
+            pending.append((stiffening.SHEET, stiffening_sheet(), False, None))
         if drawing is not None:
             ref = new_sheet()
             add(first(ref.root,'cols'),'col',{'min':1,'max':30,'width':12,'customWidth':1})

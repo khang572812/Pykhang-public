@@ -17,10 +17,42 @@ import duct_order_rules
 from unit_converter import feet_to_mm
 
 text = qto.text_type
+# Reducer centre offsets below this are modelling imprecision: treated as concentric.
+ECCENTRIC_MIN_MM = 10.0
+
+
+def _profile(connector):
+    if connector.Shape == DB.ConnectorProfileType.Round:
+        return ('round', round(connector.Radius, 6))
+    return (text(connector.Shape), round(connector.Width, 6), round(connector.Height, 6))
+
+
+def _physical(connector):
+    """Connected to another duct, fitting or accessory (not only the system or insulation)."""
+    for reference in connector.AllRefs:
+        owner = reference.Owner
+        if owner.Id != connector.Owner.Id and isinstance(owner, (DB.Mechanical.Duct, DB.Mechanical.FlexDuct,
+                                                                 DB.FamilyInstance)):
+            return True
+    return False
+
+
+def _dedupe(values):
+    """Some families (e.g. M_Rectangular Transition (TDC Flanged)) carry a second connector at
+    the same place and size as another; count it once, keeping the one that is connected."""
+    kept = []
+    for connector in values:
+        twin = next((k for k in kept if k.Origin.IsAlmostEqualTo(connector.Origin) and
+                     _profile(k) == _profile(connector)), None)
+        if twin is None:
+            kept.append(connector)
+        elif not _physical(twin) and _physical(connector):
+            kept[kept.index(twin)] = connector
+    return kept
 
 
 def ports(element):
-    values = conn_utils.get_connectors(element, DB.Domain.DomainHvac, ends_only=True)
+    values = _dedupe(list(conn_utils.get_connectors(element, DB.Domain.DomainHvac, ends_only=True)))
     if isinstance(element, DB.Mechanical.Duct):
         return [c for c in values if c.ConnectorType == DB.ConnectorType.End]
     return values
@@ -28,7 +60,7 @@ def ports(element):
 
 def graph_ports(element):
     # Mid-body Curve connectors carry Tap connectivity, but are not duct ends.
-    return conn_utils.get_connectors(element, DB.Domain.DomainHvac, ends_only=True)
+    return _dedupe(list(conn_utils.get_connectors(element, DB.Domain.DomainHvac, ends_only=True)))
 
 
 def identifier(element):
@@ -66,9 +98,62 @@ def named_value(element, name, spec):
     return None
 
 
+def _level_name(doc, element):
+    level = None
+    try:
+        if isinstance(element, DB.Mechanical.Duct) or hasattr(element, 'ReferenceLevel'):
+            level = getattr(element, 'ReferenceLevel', None)
+    except Exception:
+        level = None
+    if level is None and doc is not None:
+        try:
+            level_id = getattr(element, 'LevelId', None)
+            if level_id is not None:
+                level = doc.GetElement(level_id)
+        except Exception:
+            level = None
+    if level is None and doc is not None:
+        for name in ('FAMILY_LEVEL_PARAM', 'RBS_START_LEVEL_PARAM'):
+            try:
+                bip = getattr(DB.BuiltInParameter, name, None)
+                p = element.get_Parameter(bip) if bip is not None else None
+                if p and getattr(p, 'HasValue', True):
+                    level = doc.GetElement(p.AsElementId())
+                    if level is not None:
+                        break
+            except Exception:
+                level = None
+    try:
+        return qto.element_name(level) if level is not None else ''
+    except Exception:
+        return ''
+
+
+def _system_abbr(doc, element):
+    try:
+        p = element.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_ABBREVIATION_PARAM)
+        abbr = (p.AsString() or '').strip() if p and getattr(p, 'HasValue', True) else ''
+        if abbr:
+            return abbr
+    except Exception:
+        pass
+    try:
+        if doc is not None:
+            tp = element.get_Parameter(DB.BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM)
+            system_type = doc.GetElement(tp.AsElementId()) if tp and getattr(tp, 'HasValue', True) else None
+            if system_type is not None:
+                sp = system_type.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_ABBREVIATION_PARAM)
+                abbr = (sp.AsString() or '').strip() if sp and getattr(sp, 'HasValue', True) else ''
+                return abbr or (getattr(system_type, 'Abbreviation', '') or '').strip()
+    except Exception:
+        pass
+    return ''
+
+
 def snapshot(element, doc, key, route=0):
     """Keep source identity and readable dimensions even if fabrication is pending."""
-    row=dict(id=key,uid=element.UniqueId,route=route,number='',quantity=1,ids=[key],routes=[route] if route else [],
+    row=dict(id=key,uid=element.UniqueId,route=route,tuyen=order.route_title(_level_name(doc,element),_system_abbr(doc,element)),
+             number='',quantity=1,ids=[key],routes=[route] if route else [],
              code='',size='',length='',radius='',angle='',offset='',thickness='',
              joint_a='',joint_b='',ei='',notes='',family_type=family_type_label(doc,element),
              status='CHỜ BỔ SUNG',geometry_signature='pending:'+key,width='',height='')
@@ -85,6 +170,44 @@ def snapshot(element, doc, key, route=0):
     except Exception:
         pass  # Identity remains available; the actual collector error is reported.
     return row
+
+
+def _extent(connector, basis):
+    """Size of a connector face across a direction (mm): W/H projected, or the diameter."""
+    if connector.Shape == DB.ConnectorProfileType.Round:
+        return feet_to_mm(2 * connector.Radius)
+    cs = connector.CoordinateSystem
+    return feet_to_mm(abs(cs.BasisX.DotProduct(basis)) * connector.Width +
+                      abs(cs.BasisY.DotProduct(basis)) * connector.Height)
+
+
+def snap_offset(off, a0, a1):
+    """Centre offset with modelling imprecision removed: under ECCENTRIC_MIN_MM is concentric,
+    within ECCENTRIC_MIN_MM of (a0 - a1) / 2 is exactly flush on one side."""
+    if abs(off) < ECCENTRIC_MIN_MM:
+        return 0.0
+    half = abs(a0 - a1) / 2.0
+    if half >= ECCENTRIC_MIN_MM and abs(abs(off) - half) < ECCENTRIC_MIN_MM:
+        return math.copysign(half, off)
+    return off
+
+
+def transition_views(inlet, outlet, rect_end):
+    """Two projections of a reducer / vuông tròn for the order drawing, plan first.
+
+    Axes are the rectangular face's W (BasisX) and H (BasisY); the more horizontal one
+    is the plan (HÌNH CHIẾU BẰNG), the other the side (HÌNH CHIẾU CẠNH). off is the signed
+    centre offset of the outlet from the inlet along that axis.
+    """
+    frame = rect_end.CoordinateSystem
+    delta = outlet.Origin - inlet.Origin
+    views = []
+    for basis, axis in ((frame.BasisX, 'W'), (frame.BasisY, 'H')):
+        a0, a1 = round(_extent(inlet, basis), 1), round(_extent(outlet, basis), 1)
+        off = snap_offset(feet_to_mm(delta.DotProduct(basis)), a0, a1)
+        views.append(dict(axis=axis, a0=a0, a1=a1, off=round(off, 1), tilt=round(abs(basis.Z), 4)))
+    views.sort(key=lambda view: view['tilt'])
+    return views
 
 
 def missing_issue(row, message, excluded=False):
@@ -153,7 +276,8 @@ def collect(doc, elements, cfg, element_ei=None):
             connectors = ports(element)
             if not connectors:
                 raise ValueError('Không có Connector HVAC đọc được.')
-            area = max(c.Width*c.Height if c.Shape == DB.ConnectorProfileType.Rectangular else math.pi*c.Radius*c.Radius for c in connectors)
+            area = max(math.pi*c.Radius*c.Radius if c.Shape == DB.ConnectorProfileType.Round else c.Width*c.Height
+                       for c in connectors)
             nodes[key] = dict(area=area, center=qto.center_of(element))
             raw[key] = connectors
         except Exception as ex:
@@ -196,7 +320,12 @@ def collect(doc, elements, cfg, element_ei=None):
                 row['code']=mapping.get('code','')
                 if mapping['mode']=='pending':
                     raise ValueError('Chưa chốt ánh xạ cho {}. Bổ sung Cách xử lý và parameter trong MEP Config → Xuất đơn ống gió.'.format(row['family_type']))
-            if len(connectors) != 2 or any(c.Shape != DB.ConnectorProfileType.Rectangular for c in connectors):
+            rect_shape = DB.ConnectorProfileType.Rectangular
+            # CNVT (vuông tròn): a Transition with one rectangular and one round end.
+            round_transition = (part_type == 'Transition' and len(connectors) == 2 and
+                                sorted([c.Shape == rect_shape for c in connectors]) == [False, True] and
+                                any(c.Shape == DB.ConnectorProfileType.Round for c in connectors))
+            if len(connectors) != 2 or (not round_transition and any(c.Shape != rect_shape for c in connectors)):
                 raise ValueError('Chờ phát triển: nhiều nhánh, đầu tròn hoặc hình học ngoài bản đầu.')
             if DB.InsulationLiningBase.GetLiningIds(doc, element.Id).Count:
                 raise ValueError('Cách âm/cách nhiệt trong phát triển sau.')
@@ -220,21 +349,22 @@ def collect(doc, elements, cfg, element_ei=None):
             if system_type:
                 p = system_type.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_ABBREVIATION_PARAM)
                 abbreviation = p.AsString() if p else ''
+            group = None
             if duct_type_rules.enabled(specs):
                 curves = [element] if isinstance(element, DB.Mechanical.Duct) else duct_type_revit.connected_ducts(element)
-                classifications = []
+                if round_transition:
+                    # Round ducts have no spec yet: the rectangular side decides group, kind and EI.
+                    curves = [curve for curve in curves
+                              if any(c.Shape == rect_shape for c in ports(curve))]
+                classifications, spec_groups = [], []
                 for curve in curves:
                     ctx = duct_type_revit.context(doc, curve, specs)
-                    p_system = curve.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_NAME_PARAM)
-                    curve_name = p_system.AsString() if p_system and p_system.HasValue else ''
-                    p_type = curve.get_Parameter(DB.BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM)
-                    curve_type = doc.GetElement(p_type.AsElementId()) if p_type and p_type.HasValue else None
-                    p_abbr = curve_type.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_ABBREVIATION_PARAM) if curve_type else None
-                    curve_abbr = p_abbr.AsString() if p_abbr and p_abbr.HasValue else ''
-                    rule = wrapping.resolve(rows or [], curve_abbr, curve_name, ctx)
-                    classified = (ctx['kind'], ctx['ei_override'] or (rule['ei'] if rule else ''))
+                    if ctx['group'] not in spec_groups:
+                        spec_groups.append(ctx['group'])
+                    classified = (ctx['kind'], duct_type_revit.fire_ei(doc, curve, specs, ctx))
                     if classified[0] == 'fire' and not classified[1]:
-                        raise ValueError('Chưa chọn EI30/45/60 cho Duct Type TDC trong bảng bọc.')
+                        raise ValueError('Ống chống cháy {} chưa xác định được cấp EI: nhóm quy cách có nhiều cấp EI, '
+                                         'hãy chọn EI trong bảng bọc.'.format(ctx['duct_type_name']))
                     if classified not in classifications:
                         classifications.append(classified)
                 explicit_ei=''
@@ -247,8 +377,14 @@ def collect(doc, elements, cfg, element_ei=None):
                         row['ei_choices']=sorted(set(ei for kind,ei in classifications if ei in duct_order_rules.EI_VALUES),key=lambda ei:int(ei[2:]))
                 kind, ei = duct_order_rules.choose_classification(classifications,options,explicit_ei)
                 rule = dict(kind=kind, ei=ei)
+                if len(spec_groups) > 1:
+                    import duct_spec_groups
+                    raise ValueError('Phụ kiện nối hai nhóm quy cách khác nhau: {}.'.format(
+                        ' / '.join(duct_spec_groups.label(specs, g) for g in spec_groups)))
+                group = spec_groups[0] if spec_groups else None
             else:
-                rule = wrapping.resolve(rows, abbreviation, sys_name) if rows is not None else None
+                type_name = DB.Element.Name.__get__(system_type) if system_type else ''
+                rule = wrapping.resolve(rows, abbreviation, sys_name, None, type_name) if rows is not None else None
                 if not isinstance(element,DB.Mechanical.Duct):
                     explicit_ei=(element_ei or {}).get(element.UniqueId,options['element_ei_overrides'].get(element.UniqueId,''))
                     if explicit_ei:
@@ -267,9 +403,23 @@ def collect(doc, elements, cfg, element_ei=None):
                     if duct_type_rules.enabled(specs) and (kind, ei) != ('fire', record.get('ei', '')):
                         raise ValueError('Hồ sơ gia công khác phân loại/EI theo Duct Type; kiểm tra lại đốt.')
                     kind,ei = 'fire',record.get('ei','')
-            a = rules.specification(specs, feet_to_mm(max(c0.Width,c0.Height)), kind, ei)
-            b = rules.specification(specs, feet_to_mm(max(c1.Width,c1.Height)), kind, ei)
-            w,h = order.dimension(feet_to_mm(c0.Width)),order.dimension(feet_to_mm(c0.Height))
+            if round_transition:
+                rect_end = c0 if c0.Shape == rect_shape else c1
+                rect_spec = rules.specification(specs, feet_to_mm(max(rect_end.Width, rect_end.Height)), kind, ei, group)
+                # The round end has no band table yet: no joint code unless a mapped Family sits there.
+                round_spec = dict(rect_spec, code='')
+                a, b = (rect_spec, round_spec) if rect_end is c0 else (round_spec, rect_spec)
+            else:
+                rect_end = c0
+                a = rules.specification(specs, feet_to_mm(max(c0.Width,c0.Height)), kind, ei, group)
+                b = rules.specification(specs, feet_to_mm(max(c1.Width,c1.Height)), kind, ei, group)
+            if group is not None and isinstance(element, DB.Mechanical.Duct):
+                import duct_spec_groups
+                warning = duct_spec_groups.joint_warning(specs, ctx['duct_type_unique_id'], ctx['duct_type_name'],
+                                                         a['code'])
+                if warning:
+                    issues.append(dict(id=key, message=warning))
+            w,h = order.dimension(feet_to_mm(rect_end.Width)),order.dimension(feet_to_mm(rect_end.Height))
             row.update(id=key, route=route[key], width=w, height=h,
                        thickness=max(a['thickness_mm'],b['thickness_mm']), joint_a=a['code'],joint_b=b['code'], ei=ei,
                        notes=qto.param_text(element, 'ALL_MODEL_INSTANCE_COMMENTS') or '',
@@ -277,15 +427,40 @@ def collect(doc, elements, cfg, element_ei=None):
                        geometry_signature='',status='BẢN THỬ' if known[key] else 'BẢN THỬ — thứ tự/hướng tạm')
             for index,c in enumerate((c0,c1)):
                 if matrix.get('mappings'):
-                    value,source = joints.endpoint_code(doc,element,c.Origin,specs,matrix,kind,ei)
+                    value,source = joints.endpoint_code(doc,element,c.Origin,specs,matrix,kind,ei,group)
                     row['joint_a' if index==0 else 'joint_b'] = value
-            uniform = abs(c0.Width-c1.Width)<.00001 and abs(c0.Height-c1.Height)<.00001
-            if isinstance(element, DB.Mechanical.Duct):
+            uniform = not round_transition and abs(c0.Width-c1.Width)<.00001 and abs(c0.Height-c1.Height)<.00001
+            if round_transition:
+                if c0.CoordinateSystem.BasisZ.Normalize().DotProduct(c1.CoordinateSystem.BasisZ.Normalize()) > -.9999:
+                    raise ValueError('Vuông tròn có hai trục đầu không song song; cần chi tiết riêng.')
+                round_end = c1 if rect_end is c0 else c0
+                diameter = order.dimension(feet_to_mm(2*round_end.Radius))
+                frame = rect_end.CoordinateSystem
+                delta = round_end.Origin-rect_end.Origin
+                axial = frame.BasisZ.Normalize()
+                # Centre offset along the rectangle's W (BasisX) and H (BasisY) sides; a common
+                # vuông tròn is flat on one side, offset (D - H) / 2.
+                offsets = [(abs(snap_offset(feet_to_mm(delta.DotProduct(basis)), side, diameter)), side)
+                           for basis, side in ((frame.BasisX, w), (frame.BasisY, h))]
+                offsets = [(order.dimension(value), side) for value, side in offsets if value >= ECCENTRIC_MIN_MM]
+                row['views'] = transition_views(c0, c1, rect_end)
+                row.update(code='CNVT', size='{}x{}/Ø{}'.format(order.display(w), order.display(h), order.display(diameter)),
+                           length=order.dimension(feet_to_mm(abs(delta.DotProduct(axial)))),
+                           offset='/'.join(order.display(value) for value, _side in offsets),
+                           geometry_signature='cnvt:' + ';'.join('{}@{}'.format(order.display(value), order.display(side))
+                                                                 for value, side in offsets))
+                label = 'Vuông tròn; L đo dọc trục giữa hai mặt nối'
+                for value, side in offsets:
+                    flat = abs(value - abs(diameter - side) / 2.0) < 1
+                    label += '; lệch tâm {} mm theo cạnh {}{}'.format(order.display(value), order.display(side),
+                                                                    ' (bằng một mặt)' if flat else '')
+                row['notes'] = '; '.join(v for v in (row['notes'], label) if v)
+            elif isinstance(element, DB.Mechanical.Duct):
                 if not isinstance(element.Location.Curve, DB.Line):
                     raise ValueError('Ống có trục cong cần bổ sung cách xuất trong MEP Config.')
                 row.update(code='CN',size='{}x{}'.format(order.display(w),order.display(h)),
                            length=order.dimension(feet_to_mm(c0.Origin.DistanceTo(c1.Origin))))
-                if matrix.get('enabled'):
+                if matrix.get('pair_rules'):
                     try:
                         limit = rules.limit(rules.validate(matrix),row['joint_a'],row['joint_b'])
                         if row['length']<limit['min_mm']-.1 or row['length']>limit['max_mm']+.1:
@@ -358,9 +533,17 @@ def collect(doc, elements, cfg, element_ei=None):
                 delta=c1.Origin-c0.Origin
                 axial=c0.CoordinateSystem.BasisZ.Normalize()
                 lateral=delta.CrossProduct(axial).GetLength()
-                if lateral>.1/304.8 and not uniform:
-                    raise ValueError('Giảm không đồng tâm phát triển sau.')
                 w1,h1=order.dimension(feet_to_mm(c1.Width)),order.dimension(feet_to_mm(c1.Height))
+                eccentric=[]
+                if lateral>.1/304.8 and not uniform:
+                    # Côn giảm lệch tâm: centre offset along the inlet's W (BasisX) and H (BasisY);
+                    # usually flat on one side, offset = (inlet - outlet) / 2 on that side.
+                    frame=c0.CoordinateSystem
+                    for basis,axis,a,b in ((frame.BasisX,'W',w,w1),(frame.BasisY,'H',h,h1)):
+                        # A few mm is drawing imprecision, not a fabricated eccentric piece.
+                        value=abs(snap_offset(feet_to_mm(delta.DotProduct(basis)),a,b))
+                        if value>=ECCENTRIC_MIN_MM:
+                            eccentric.append((int(math.floor(value+.5)),axis,a,b))
                 length=order.dimension(feet_to_mm(abs(delta.DotProduct(axial))))
                 if uniform and lateral>.1/304.8:
                     offset=order.dimension(feet_to_mm(lateral))
@@ -375,6 +558,27 @@ def collect(doc, elements, cfg, element_ei=None):
                     row['notes']='; '.join(v for v in (row['notes'],label) if v)
                 elif not uniform:
                     row.update(code='CNG',size='{}x{}/{}x{}'.format(order.display(w),order.display(h),order.display(w1),order.display(h1)),length=length)
+                    row['views']=transition_views(c0,c1,c0)
+                    if eccentric:
+                        # Text offset ("H75") keeps the plan schematic away: the drawing shows the real Family.
+                        row.update(offset='/'.join('{}{}'.format(axis,order.display(value)) for value,axis,_a,_b in eccentric),
+                                   geometry_signature='cng-ecc:'+';'.join('{}{}'.format(axis,order.display(value))
+                                                                          for value,axis,_a,_b in eccentric))
+                        label='Côn giảm lệch tâm'
+                        for value,axis,a,b in eccentric:
+                            half=abs(a-b)/2.0
+                            if abs(value-half)<1:
+                                shape=' (bằng một mặt)'
+                            elif value>half:
+                                shape=' (đầu ra lệch ra ngoài mép: côn giảm kèm lượn, xưởng kiểm tra theo hình chi tiết)'
+                            else:
+                                shape=''
+                            label+='; lệch {} mm theo cạnh {} ({}→{}){}'.format(value,axis,order.display(a),
+                                                                            order.display(b),shape)
+                        row['notes']='; '.join(v for v in (row['notes'],label) if v)
+                    else:
+                        # Concentric reducers need no drawing detail (Khang 2026-11-28): the note is enough.
+                        row['notes']='; '.join(v for v in (row['notes'],'Côn giảm đều') if v)
                 else:
                     raise ValueError('Family Transition không đổi tiết diện/độ lệch; cần kiểm tra loại chế tạo.')
             else:

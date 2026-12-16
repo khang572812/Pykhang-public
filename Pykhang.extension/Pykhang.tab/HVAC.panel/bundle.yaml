@@ -2,9 +2,6 @@ title: "HVAC"
 tooltip: "Bộ công cụ tự động hóa thông gió và điều hòa không khí."
 author: "Pykhang"
 layout:
-  - DuctBypass
-  - DuctFromCad
-  - "---"
   - col1
   - col2
   - col3

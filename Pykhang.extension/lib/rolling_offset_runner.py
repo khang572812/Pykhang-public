@@ -3,12 +3,14 @@
 rolling_offset_runner.py
 Engine ket noi 2 ong Pipe bang Rolling Offset (45 do, 90 do) hoac Offset vuong goc,
 tu dong chen Reducer (NewTransitionFitting) neu 2 ong khac duong kinh.
-Tham chieu: VieBIM (PipeElbow45, PipeElbow2, PipeJoinParallel) + PLB (PipeRollingOffset*).
+Tham chieu: PLB (PipeRollingOffset*).
 """
 import math
 from pyrevit import revit, DB, forms
 from Autodesk.Revit.Exceptions import OperationCanceledException
 import conn_utils
+import mep_graph
+import elbow_probe
 import branch_runner
 from branch_runner import (
     WarningSwallower,
@@ -126,7 +128,7 @@ def solve_parallel_offset_45(p1_near, p1_far, p2_near, p2_far):
 
 
 def solve_intersecting_offset(line1, line2, use_45=False):
-    """Tinh (near1, far1, turn1, near2, far2, turn2) cho 2 ong cat nhau tren mat bang (VieBIM PipeElbow2 / PipeElbow45)."""
+    """Tinh (near1, far1, turn1, near2, far2, turn2) cho 2 ong cat nhau tren mat bang."""
     p1a, p1b = line1.GetEndPoint(0), line1.GetEndPoint(1)
     p2a, p2b = line2.GetEndPoint(0), line2.GetEndPoint(1)
     pc = _intersect_2d_lines(p1a, p1b, p2a, p2b)
@@ -160,7 +162,7 @@ def solve_intersecting_offset(line1, line2, use_45=False):
 
 
 def compute_reducer_points(turn2, far2, d1_ft, d2_ft):
-    """Tinh (stub_end, p2_trim_pt) doc theo ong 2 khi d1 != d2 (theo VieBIM PipeElbow2/PipeElbow45)."""
+    """Tinh (stub_end, p2_trim_pt) doc theo ong 2 khi d1 != d2."""
     v2 = far2 - turn2
     if v2.GetLength() < 1e-9:
         return None
@@ -304,6 +306,30 @@ def _pick_closest_ends_3d(line1, line2):
     return best
 
 
+def _pt3(xyz):
+    return (xyz.X, xyz.Y, xyz.Z)
+
+
+def _check_real_elbows(doc, p1, p2, turn1, turn2):
+    """Đo cút thật cỡ ống 1 (SubTransaction, hoàn tác) và báo nếu đoạn giữa / ống 1 quá ngắn."""
+    l1, l2 = get_pipe_line(p1), get_pipe_line(p2)
+    far1 = max((l1.GetEndPoint(0), l1.GetEndPoint(1)), key=lambda q: q.DistanceTo(turn1))
+    far2 = max((l2.GetEndPoint(0), l2.GetEndPoint(1)), key=lambda q: q.DistanceTo(turn2))
+    a1 = elbow_probe.deflection_deg(_pt3(far1), _pt3(turn1), _pt3(turn2))
+    a2 = elbow_probe.deflection_deg(_pt3(turn1), _pt3(turn2), _pt3(far2))
+    t1 = elbow_probe.takeoff(doc, p1, a1) if a1 > 1.0 else None
+    t2 = elbow_probe.takeoff(doc, p1, a2) if a2 > 1.0 else None
+    msgs = []
+    mid = elbow_probe.segment_problem(turn1.DistanceTo(turn2), t1, t2, u"cút")
+    if mid:
+        msgs.append(mid)
+    if t1 and far1.DistanceTo(turn1) < t1 - elbow_probe.EPS:
+        msgs.append(u"Ống thứ nhất chỉ còn {:.0f} mm tới điểm uốn, cút cần {:.0f} mm.".format(
+            far1.DistanceTo(turn1) * 304.8, t1 * 304.8))
+    if msgs:
+        raise ValueError(u"\n".join(msgs))
+
+
 def _execute_rolling_offset(uidoc, mode_title, use_45, force_perpendicular=False):
     doc = uidoc.Document
     while True:
@@ -356,6 +382,8 @@ def _execute_rolling_offset(uidoc, mode_title, use_45, force_perpendicular=False
                 raise RuntimeError("Không thể khởi tạo Transaction ({}).".format(t_start))
             conn_utils.apply_sync_failure_options(t, warning_preprocessor=WarningSwallower())
 
+            mep_graph.release_joint(doc, p1, p2)  # đang nối sẵn: thay kiểu nối cũ
+            _check_real_elbows(doc, p1, p2, turn1, turn2)
             ok = _connect_with_optional_reducer(doc, p1, p2, turn1, turn2)
             if not ok:
                 outcome, notes = conn_utils.finish_tx_handles(t, tg, db_mod=DB)

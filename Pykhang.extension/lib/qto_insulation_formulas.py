@@ -10,7 +10,9 @@ from __future__ import unicode_literals
 import math
 import re
 
-SOURCE_BOOK = u'Form tính cách nhiệt ống gió thường.xlsx'
+# Workbook: resources/reference/duct_insulation_formulas.xlsx
+# (bản gốc: "Form tính cách nhiệt ống gió thường.xlsx").
+SOURCE_BOOK = u'duct_insulation_formulas.xlsx'
 SOURCE_SHEET = u'CÔNG THỨC TÍNH'
 # key: title, source cell, body in mm2, lap allowance in mm2, default Q
 RECIPES = {

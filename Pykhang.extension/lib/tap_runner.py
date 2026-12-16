@@ -22,6 +22,7 @@ from Autodesk.Revit.DB.Mechanical import Duct
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import conn_utils
+import failure_log
 import branch_runner
 import tap_families
 from unit_converter import mm_to_feet, feet_to_mm
@@ -40,12 +41,8 @@ TOL_PERPENDICULAR = 0.05  # Dung sai kiểm tra ống nhánh vuông góc với �
 # ==============================================================================
 # 1. TIỆN ÍCH CHUNG
 # ==============================================================================
-class WarningSwallower(DB.IFailuresPreprocessor):
-    """Chặn popup cảnh báo không nghiêm trọng trong lúc dựng hình học."""
-
-    def PreprocessFailures(self, failuresAccessor):
-        failuresAccessor.DeleteAllWarnings()
-        return DB.FailureProcessingResult.Continue
+# Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
+WarningSwallower = failure_log.FailureRecorder
 
 
 def is_supported_curve(elem):
@@ -258,7 +255,7 @@ def do_offset_tap(doc, branch, main_curve, b_conn, p_c, q_c, branch_dir, main_ra
     # Pipe retains the user-approved rule. Duct uses the existing geometry
     # builder and the actual Revit fitting trial, without a fixed offset gate.
     if isinstance(branch, Pipe) and abs_dz + 1e-9 < mm_to_feet(MIN_PIPE_OFFSET_MM):
-        raise Exception(
+        raise tap_families.GeometryError(
             "Ống nhánh lệch cao độ {:.0f} mm, nhỏ hơn chênh cao tối thiểu {:.0f} mm. "
             "Không đủ chỗ đặt Co 90 độ.".format(feet_to_mm(abs_dz), MIN_PIPE_OFFSET_MM)
         )
@@ -274,7 +271,7 @@ def do_offset_tap(doc, branch, main_curve, b_conn, p_c, q_c, branch_dir, main_ra
     if isinstance(branch, Pipe):
         bend_clearance = get_min_bend_clearance(branch)
         if b_conn.Origin.DistanceTo(p_bend) < bend_clearance:
-            raise Exception(
+            raise tap_families.GeometryError(
                 "Ống nhánh quá ngắn để đặt Co 90 độ (cần tối thiểu {:.0f} mm, hiện có {:.0f} mm).".format(
                     feet_to_mm(bend_clearance), feet_to_mm(b_conn.Origin.DistanceTo(p_bend)))
             )
@@ -384,34 +381,34 @@ def build_tap(doc, main_id, branch_id, pick_pt):
     if main is None or branch is None:
         raise ValueError("Không tìm thấy ống chính hoặc nhánh.")
     if tap_families.category_for(main) != tap_families.category_for(branch):
-        raise ValueError("Ống chính và nhánh phải cùng loại Pipe hoặc Duct.")
+        raise tap_families.GeometryError("Ống chính và nhánh phải cùng loại Pipe hoặc Duct.")
     main_line, branch_line = main.Location.Curve, branch.Location.Curve
     if not isinstance(main_line, DB.Line) or not isinstance(branch_line, DB.Line):
-        raise ValueError("Chỉ hỗ trợ ống chính và nhánh là đoạn thẳng.")
+        raise tap_families.GeometryError("Chỉ hỗ trợ ống chính và nhánh là đoạn thẳng.")
     pick_pt = pick_pt if pick_pt is not None else branch_line.GetEndPoint(0)
     b_conn = find_open_connector(branch, pick_pt)
     if b_conn is None:
         raise ValueError("Không tìm thấy Connector hở trên ống nhánh.")
     p_c, q_c, offset_dist = calc_shortest_line(main_line, branch_line)
     if p_c is None:
-        raise ValueError("Ống nhánh song song với ống chính, không thể tạo Tap.")
+        raise tap_families.GeometryError("Ống nhánh song song với ống chính, không thể tạo Tap.")
     far_conn = max(conn_utils.get_all_connectors(branch, ends_only=True),
                    key=lambda c: c.Origin.DistanceTo(b_conn.Origin))
     direction = p_c - far_conn.Origin
     if direction.GetLength() < 1e-9:
-        raise ValueError("Ống nhánh quá ngắn để xác định hướng.")
+        raise tap_families.GeometryError("Ống nhánh quá ngắn để xác định hướng.")
     direction = direction.Normalize()
     radius = get_mep_curve_half_size(main, direction)
     dz = abs(q_c.Z - p_c.Z)
     lateral = lateral_offset_of(offset_dist, dz)
     if lateral > radius + mm_to_feet(10.0):
-        raise ValueError("Ống nhánh nằm lệch hẳn ra ngoài vỏ ống chính ({:.0f} mm).".format(
+        raise tap_families.GeometryError("Ống nhánh nằm lệch hẳn ra ngoài vỏ ống chính ({:.0f} mm).".format(
                          feet_to_mm(lateral - radius)))
     if dz <= mm_to_feet(TOL_SAME_Z_MM):
         return do_straight_tap(doc, branch, main, b_conn, p_c - direction.Multiply(radius))
     both_flat = abs(main_line.Direction.Z) < 0.2 and abs(branch_line.Direction.Z) < 0.2
     if not both_flat and not is_perpendicular(branch_line.Direction, main_line.Direction):
-        raise ValueError("Ống nhánh lệch cao độ cần vuông góc (90 độ) với ống chính hoặc nằm ngang để dựng Co.")
+        raise tap_families.GeometryError("Ống nhánh lệch cao độ cần vuông góc (90 độ) với ống chính hoặc nằm ngang để dựng Co.")
     return do_offset_tap(doc, branch, main, b_conn, p_c, q_c, direction, radius)
 
 

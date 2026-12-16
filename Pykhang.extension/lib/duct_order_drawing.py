@@ -10,14 +10,24 @@ from __future__ import unicode_literals
 import math
 import re
 
-SCALES = (20, 25, 50, 75, 100)
+SCALES = (20, 25, 50, 75, 100, 150, 200)
+AUTO_SCALE_LABEL = 'Tự động'
 # Landscape paper in mm; sheet size is taken from the chosen title block, these
 # are the usable print areas used for the fit check.
 PAPER_MM = {'A1': (841.0, 594.0), 'A2': (594.0, 420.0), 'A3': (420.0, 297.0)}
 MARGIN_MM = 40.0
 FACE_TOLERANCE_MM = 0.5
-DETAIL_CODES = ('CNC', 'CNG', 'CNL')
+DETAIL_CODES = ('CNC', 'CNG', 'CNL', 'CNVT')
+# Reducers and rect-to-round transitions get two projections (plan + side) with dimensions.
+TRANSITION_VIEW_CODES = ('CNG', 'CNVT')
+TRANSITION_CAPTIONS = ('HÌNH CHIẾU BẰNG', 'HÌNH CHIẾU CẠNH')
+DETAIL_SCALES = (20, 25, 30, 40, 50, 75, 100)
 SEQUENCE_TAG_TEXT_MM = 2.0
+# Plan STT is a real Revit tag reading a tool-owned shared parameter (Phase 2 decision 4).
+STT_PARAM_NAME = '10_STT'
+STT_PARAM_GUID = '74ae712e-4d92-5c14-86e2-3becdd010d1a'
+STT_TAG_FAMILY = 'PK_Duct STT Tag'
+STT_CATEGORIES = ('OST_DuctCurves', 'OST_DuctFitting')
 REQUIRED_FIELDS = (
     ('order_code', 'Mã đơn'),
     ('route', 'Tên tuyến'),
@@ -39,14 +49,28 @@ def normalize_inputs(raw):
         values[key] = value
     if missing:
         raise ValueError('Thiếu thông tin đầu đơn: ' + ', '.join(missing) + '.')
-    try:
-        scale = int(raw.get('scale'))
-    except (TypeError, ValueError):
-        raise ValueError('Tỷ lệ in phải là một trong {}.'.format(', '.join('1:%d' % s for s in SCALES)))
-    if scale not in SCALES:
+    scale_text = str(raw.get('scale') or '').strip()
+    if scale_text.lower() in ('auto', AUTO_SCALE_LABEL.lower(), ''):
+        scale = None  # chosen in build from the title block and route extent
+    else:
+        try:
+            scale = int(scale_text)
+        except (TypeError, ValueError):
+            raise ValueError('Tỷ lệ in phải là một trong {}.'.format(', '.join('1:%d' % s for s in SCALES)))
+    if scale is not None and scale not in SCALES:
         raise ValueError('Tỷ lệ in phải là một trong {}.'.format(', '.join('1:%d' % s for s in SCALES)))
     values.update(scale=scale, titleblock=(raw.get('titleblock') or '').strip(),
                   paper=(raw.get('paper') or 'A1'))
+    if not legacy_form:
+        # FFL = level of the source plan + this finish offset (Khang, 2026-11-18).
+        offset_text = str(raw.get('ffl_offset_mm') or '0').strip().replace(',', '.')
+        try:
+            offset = float(offset_text)
+        except (TypeError, ValueError):
+            raise ValueError('Độ lệch FFL so với Level phải là số mm.')
+        if math.isnan(offset) or math.isinf(offset):
+            raise ValueError('Độ lệch FFL so với Level phải là số mm.')
+        values['ffl_offset_mm'] = round(offset, 2)
     if legacy_form:
         try:
             ffl = float(str(raw.get('ffl_mm')).replace(',', '.'))
@@ -197,6 +221,89 @@ def bod_text(bottom_z_mm, ffl_mm):
     return 'BOD {}{} mm so với FFL'.format(sign, _mm(value))
 
 
+def bod_short(bottom0_mm, bottom1_mm, ffl_mm, slope_tol_mm=1.0):
+    """Plan BOD label: 'BOD=FFL+2850'; a sloped duct shows both ends 'BOD=FFL+2850/+2800'."""
+    def signed(value):
+        value = int(round(float(value) - float(ffl_mm)))
+        return ('+' if value >= 0 else '-') + str(abs(value))
+    first = signed(bottom0_mm)
+    if abs(float(bottom0_mm) - float(bottom1_mm)) <= slope_tol_mm:
+        return 'BOD=FFL' + first
+    return 'BOD=FFL{}/{}'.format(first, signed(bottom1_mm))
+
+
+def plan_run_notes(members, ffl_mm, gap_mm=300.0, line_tol_mm=5.0):
+    """Size/system/BOD notes per straight run and a length note per duct piece.
+
+    members: dict(id, p0, p1, size, length, system, bottom0, bottom1), points in plan mm.
+    One run = pieces on the same axis line, same size/system/BOD, with gaps between
+    consecutive pieces up to gap_mm (unions and joints). Returns
+    dict(pieces=[dict(id, text)], runs=[dict(ids, text, p0, p1)]); runs keep input order.
+    """
+    infos, pieces = [], []
+    for member in members:
+        order_length = member.get('length', '')
+        if isinstance(order_length, (int, float)):
+            order_length = _mm(order_length)
+        if str(order_length).strip():
+            pieces.append(dict(id=str(member['id']), text='L=' + str(order_length).strip()))
+        x0, y0 = float(member['p0'][0]), float(member['p0'][1])
+        x1, y1 = float(member['p1'][0]), float(member['p1'][1])
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length < 1e-6:
+            continue  # vertical duct: length note only, no run in plan
+        ux, uy = (x1 - x0) / length, (y1 - y0) / length
+        parts = [part for part in (member.get('system', ''), member.get('size', '')) if part]
+        parts.append(bod_short(member['bottom0'], member['bottom1'], ffl_mm))
+        infos.append(dict(id=str(member['id']), p0=(x0, y0), p1=(x1, y1), axis=(ux, uy),
+                          text=' '.join(parts)))
+
+    def same_line(a, b):
+        if abs(a['axis'][0] * b['axis'][0] + a['axis'][1] * b['axis'][1]) < 0.999:
+            return False
+        ux, uy = a['axis']
+        for point in (b['p0'], b['p1']):
+            dx, dy = point[0] - a['p0'][0], point[1] - a['p0'][1]
+            if abs(dx * uy - dy * ux) > line_tol_mm:
+                return False
+        return True
+
+    runs = []
+    remaining = list(infos)
+    while remaining:
+        seed = remaining.pop(0)
+        ux, uy = seed['axis']
+        ox, oy = seed['p0']
+
+        def span(info):
+            ts = [(p[0] - ox) * ux + (p[1] - oy) * uy for p in (info['p0'], info['p1'])]
+            return min(ts), max(ts)
+        line = [seed] + [info for info in remaining
+                         if info['text'] == seed['text'] and same_line(seed, info)]
+        line.sort(key=lambda info: span(info)[0])
+        # Split the line where consecutive pieces are further apart than gap_mm.
+        chains, current, reach = [], [], None
+        for info in line:
+            lo, hi = span(info)
+            if current and lo - reach > gap_mm:
+                chains.append(current)
+                current = []
+            current.append(info)
+            reach = hi if reach is None or not current[:-1] else max(reach, hi)
+        chains.append(current)
+        for chain in chains:
+            if seed not in chain:
+                continue  # other chains on this line are found from their own seed
+            lo = min(span(info)[0] for info in chain)
+            hi = max(span(info)[1] for info in chain)
+            runs.append(dict(ids=[info['id'] for info in chain], text=seed['text'],
+                             p0=(ox + ux * lo, oy + uy * lo), p1=(ox + ux * hi, oy + uy * hi)))
+            for info in chain:
+                if info in remaining:
+                    remaining.remove(info)
+    return dict(pieces=pieces, runs=runs)
+
+
 def scale_fit(extent_mm, scale, paper, margin_mm=MARGIN_MM):
     """extent_mm is (width, height) of the model crop in mm. Returns (fits, paper_w, paper_h)."""
     paper_w, paper_h = PAPER_MM[paper]
@@ -216,8 +323,16 @@ def fit_message(extent_mm, scale, paper, clearance_mm=0.0):
 
 
 def detail_candidates(groups):
-    """Only supported rectangular elbows and transitions get separate details."""
-    return [g for g in groups if g.get('code') in DETAIL_CODES and g.get('size')]
+    """Only supported rectangular elbows and transitions get separate details.
+
+    A concentric reducer (CNG without an eccentric signature) only carries a note in the order.
+    """
+    return [g for g in groups if g.get('code') in DETAIL_CODES and g.get('size')
+            and not (g.get('code') == 'CNG' and not is_eccentric_reducer(g))]
+
+
+def is_eccentric_reducer(group):
+    return str(group.get('geometry_signature') or '').startswith('cng-ecc')
 
 
 def source_plan_problem(view_type, is_template, is_sheet):
@@ -357,7 +472,14 @@ def fitting_detail_ok(group, geometry=None):
             return False, 'Thiếu hình học co đã xác minh.'
         return True, ''
 
-    elif code in ('CNG', 'CNL'):
+    if code in TRANSITION_VIEW_CODES and group.get('views') is not None:
+        if transition_views_valid(group):
+            return True, ''
+        return False, 'Thiếu kích thước hai hình chiếu của côn (đầu vào/ra, chiều dài, độ lệch).'
+    if code == 'CNVT':
+        return False, 'Vuông tròn chưa có dữ liệu hai hình chiếu.'
+
+    if code in ('CNG', 'CNL'):
         if code == 'CNL':
             direction = group.get('fabrication_direction') or group.get('offset_direction') or group.get('direction')
             sig = str(group.get('geometry_signature') or '')
@@ -376,6 +498,8 @@ def fitting_detail_ok(group, geometry=None):
             except Exception:
                 return False, 'Hướng lệch lượn CNL không hợp lệ ({}).'.format(direction)
 
+        if code == 'CNG' and str(group.get('geometry_signature') or '').startswith('cng-ecc'):
+            return False, 'Côn giảm lệch tâm: chưa có sơ đồ 2D, dùng hình family thật.'
         dims = extract_transition_dims(group)
         if dims is None:
             return False, 'Thiếu kích thước đầu ra (width2/height2), chiều dài hoặc độ lệch của giảm/lượn.'
@@ -386,7 +510,7 @@ def fitting_detail_ok(group, geometry=None):
     return False, 'Loại phụ kiện không hỗ trợ chi tiết.'
 
 
-def fitting_detail_2d_geometry(group):
+def fitting_detail_2d_geometry(group, cell_mm=None):
     """R5: Generate 2D schematic detail curve coordinates (in mm) for supported rectangular fittings.
 
     Never invents missing dimensions, does not clamp small radii, and does not guess CNL orientation.
@@ -400,6 +524,8 @@ def fitting_detail_2d_geometry(group):
         return None
 
     code = group.get('code')
+    if code in TRANSITION_VIEW_CODES and group.get('views') is not None:
+        return transition_detail(group, cell_mm) if cell_mm else transition_two_views(group)
     if code == 'CNC':
         w1 = float(group['width'])
         h1 = float(group['height'])
@@ -455,6 +581,26 @@ def fitting_detail_2d_geometry(group):
             'arcs': []
         }
     return None
+
+
+def plan_area_mm(sheet_w_mm, sheet_h_mm):
+    """Usable paper area for the main plan on a sheet measured from its title block."""
+    return sheet_w_mm - 2 * MARGIN_MM, sheet_h_mm - 2 * MARGIN_MM
+
+
+def choose_plan_scale(model_w_mm, model_h_mm, area_mm, clearance_mm, scales=SCALES):
+    """Largest drawing (smallest 1:n) whose crop, model extent / n plus paper clearance on
+    each side, fits the usable area. Raises when even the smallest drawing does not fit."""
+    avail_w, avail_h = area_mm
+    for scale in sorted(scales):
+        need_w = float(model_w_mm) / scale + 2.0 * clearance_mm
+        need_h = float(model_h_mm) / scale + 2.0 * clearance_mm
+        if need_w <= avail_w and need_h <= avail_h:
+            return scale
+    largest = max(scales)
+    raise ValueError('Tuyến {:.0f} × {:.0f} mm không vừa title block ({:.0f} × {:.0f} mm) kể cả ở 1:{}. '
+                     'Chọn title block khổ lớn hơn hoặc chia tuyến.'.format(
+                         model_w_mm, model_h_mm, avail_w, avail_h, largest))
 
 
 def crop_box_in_view_frame(points_2d, clearance_mm):
@@ -587,8 +733,8 @@ def calculate_viewport_layout(sheet_w_mm, sheet_h_mm, origin_x_mm=0.0, origin_y_
 
 
 def calculate_detail_sheet_pages(sheet_w_mm, sheet_h_mm, detail_count,
-                                 origin_x_mm=0.0, origin_y_mm=0.0):
-    """Paginate fitting viewports into centered 90 × 70 mm cells on detail-only sheets."""
+                                 origin_x_mm=0.0, origin_y_mm=0.0, cell_mm=(90.0, 70.0)):
+    """Paginate fitting viewports into centered cells (default 90 × 70 mm) on detail-only sheets."""
     if detail_count < 0:
         raise ValueError('Số lượng chi tiết không được âm.')
     if detail_count == 0:
@@ -600,10 +746,10 @@ def calculate_detail_sheet_pages(sheet_w_mm, sheet_h_mm, detail_count,
     usable_max_y = origin_y_mm + sheet_h_mm - MARGIN_MM
     usable_w = usable_max_x - usable_min_x
     usable_h = usable_max_y - usable_min_y
-    if usable_w < 90.0 or usable_h < 70.0:
+    det_w, det_h = float(cell_mm[0]), float(cell_mm[1])
+    gap_x, gap_y = 15.0, 15.0
+    if usable_w < det_w or usable_h < det_h:
         raise ValueError('Khổ giấy quá nhỏ để bố trí chi tiết phụ kiện.')
-
-    det_w, det_h, gap_x, gap_y = 90.0, 70.0, 15.0, 15.0
     cols = max(1, int((usable_w + gap_x) / (det_w + gap_x)))
     rows = max(1, int((usable_h + gap_y) / (det_h + gap_y)))
     capacity = cols * rows
@@ -751,8 +897,262 @@ def fabrication_order_labels(groups):
     return labels
 
 
+def _seg_cross(p1, p2, q1, q2, eps=1e-6):
+    """True when segments p1-p2 and q1-q2 cross at an interior point of both."""
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    d1, d2 = cross(q1, q2, p1), cross(q1, q2, p2)
+    d3, d4 = cross(p1, p2, q1), cross(p1, p2, q2)
+    return d1 * d2 < -eps and d3 * d4 < -eps
+
+
+def _ray_meet(p, d, q, e):
+    """Parameters (t, s) with p - d*t == q - e*s, or None when parallel."""
+    det = -d[0] * e[1] + d[1] * e[0]
+    if abs(det) < 1e-9:
+        return None
+    rx, ry = q[0] - p[0], q[1] - p[1]
+    t = (rx * e[1] - ry * e[0]) / det
+    s = (d[1] * rx - d[0] * ry) / det
+    return t, s
+
+
+def elbow_plan_dimensions(end_a, end_b, offset_mm=150.0):
+    """Plan fabrication dimensions of a 2-port rectangular elbow from its two end faces.
+
+    end = (origin_xy_mm, outward_dir_xy, plan_width_mm). Returns a list of segments
+    dict(kind, p0, p1, normal) - kind 'end' (end face width) or 'edge' (side edge from
+    end face to the corner where the two side lines meet). normal is a unit vector
+    pointing away from the fitting for the dimension line offset. Returns [] for a
+    straight piece or when the two sides do not meet in front of both ends.
+    """
+    def unit(v):
+        n = math.hypot(v[0], v[1])
+        if n < 1e-9:
+            raise ValueError('Hướng đầu nối không nằm trong mặt bằng.')
+        return (v[0] / n, v[1] / n)
+
+    ends = []
+    for origin, direction, width in (end_a, end_b):
+        d = unit(direction)
+        u = (-d[1], d[0])
+        half = float(width) / 2.0
+        ends.append(dict(o=tuple(origin), d=d, pts=[(origin[0] + u[0] * half, origin[1] + u[1] * half),
+                                                    (origin[0] - u[0] * half, origin[1] - u[1] * half)]))
+    a, b = ends
+    best = None
+    for pairing in (((0, 0), (1, 1)), ((0, 1), (1, 0))):
+        sides = []
+        for i, j in pairing:
+            meet = _ray_meet(a['pts'][i], a['d'], b['pts'][j], b['d'])
+            if meet is None or meet[0] < -1e-6 or meet[1] < -1e-6:
+                break
+            corner = (a['pts'][i][0] - a['d'][0] * meet[0], a['pts'][i][1] - a['d'][1] * meet[0])
+            sides.append((a['pts'][i], b['pts'][j], corner))
+        if len(sides) != 2:
+            continue
+        (a1, b1, c1), (a2, b2, c2) = sides
+        segs1, segs2 = ((a1, c1), (b1, c1)), ((a2, c2), (b2, c2))
+        if any(_seg_cross(p[0], p[1], q[0], q[1]) for p in segs1 for q in segs2):
+            continue
+        best = sides
+        break
+    if best is None:
+        return []
+    points = [p for side in best for p in side]
+    cx = sum(p[0] for p in points) / len(points)
+    cy = sum(p[1] for p in points) / len(points)
+
+    def outward(p0, p1):
+        n = unit((-(p1[1] - p0[1]), p1[0] - p0[0]))
+        mx, my = (p0[0] + p1[0]) / 2.0 - cx, (p0[1] + p1[1]) / 2.0 - cy
+        return n if n[0] * mx + n[1] * my >= 0 else (-n[0], -n[1])
+
+    dims = []
+    for end in (a, b):
+        dims.append(dict(kind='end', p0=end['pts'][0], p1=end['pts'][1], normal=end['d']))
+    for a_pt, b_pt, corner in best:
+        for p0 in (a_pt, b_pt):
+            if math.hypot(corner[0] - p0[0], corner[1] - p0[1]) > 1.0:
+                dims.append(dict(kind='edge', p0=p0, p1=corner, normal=outward(p0, corner)))
+    for dim in dims:
+        dim['offset_mm'] = float(offset_mm)
+        dim['length_mm'] = round(math.hypot(dim['p1'][0] - dim['p0'][0], dim['p1'][1] - dim['p0'][1]), 1)
+    return dims
+
+
+def straight_edge_dimension(end_a, end_b, offset_mm=150.0):
+    """Face-to-face length of a straight piece drawn along one side edge in a 2D frame.
+
+    end = (origin_xy_mm, outward_dir_xy, width_mm) as for elbow_plan_dimensions.
+    """
+    (a, _da, width), (b, _db, _wb) = end_a, end_b
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    if length < 1.0:
+        return []
+    axis = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+    side = (-axis[1], axis[0])
+    half = float(width) / 2.0
+    p0 = (a[0] + side[0] * half, a[1] + side[1] * half)
+    p1 = (b[0] + side[0] * half, b[1] + side[1] * half)
+    return [dict(kind='length', p0=p0, p1=p1, normal=side, offset_mm=float(offset_mm),
+                 length_mm=round(length, 1))]
+
+
+def offset_detail_title(index, numbers):
+    """'CHI TIẾT LƯỢN 1 - STT 12 + 7 + 12' from the member STT in route order."""
+    return 'CHI TIẾT LƯỢN {} - STT {}'.format(index, ' + '.join(str(n) for n in numbers))
+
+
+def stt_write_plan(labels, existing):
+    """Decide 10_STT writes for tagged members.
+
+    existing maps member id (str) -> current 10_STT text ('' when empty or unbound).
+    A different non-empty value means the member already belongs to another order:
+    a Revit tag always shows the current value, so overwriting renumbers older sheets.
+    """
+    writes, unchanged, conflicts = {}, [], []
+    for label in labels:
+        key = str(label['id'])
+        new = str(label['text']).strip()
+        old = (existing.get(key) or '').strip()
+        if old == new:
+            unchanged.append(key)
+            continue
+        if old:
+            conflicts.append((key, old, new))
+        writes[key] = new
+    return dict(writes=writes, unchanged=unchanged, conflicts=conflicts)
+
+
+def stt_conflict_message(conflicts, limit=10):
+    lines = ['{} cấu kiện đã có {} của đơn khác; ghi đè sẽ đổi số trên các sheet cũ:'.format(
+        len(conflicts), STT_PARAM_NAME)]
+    for key, old, new in conflicts[:limit]:
+        lines.append('- {}: {} → {}'.format(key, old, new))
+    if len(conflicts) > limit:
+        lines.append('- … và {} cấu kiện khác'.format(len(conflicts) - limit))
+    return '\n'.join(lines)
+
+
+def transition_views_valid(group):
+    try:
+        length = float(group.get('length'))
+        views = list(group.get('views') or [])
+        if length <= 0 or len(views) != 2:
+            return False
+        for view in views:
+            if float(view['a0']) <= 0 or float(view['a1']) <= 0:
+                return False
+            float(view['off'])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _dim(kind, p0, p1, normal, offset_mm, length_mm):
+    return dict(kind=kind, p0=p0, p1=p1, normal=normal, offset_mm=float(offset_mm), length_mm=round(length_mm, 1))
+
+
+# Paper distances (mm on the sheet) of the reducer detail, scaled by the detail scale.
+TRANSITION_PAPER_MM = dict(dim=6.0, step=12.0, gap=5.0, caption=13.0)
+
+
+def transition_detail(group, cell_mm, scales=DETAIL_SCALES):
+    """Two-view reducer detail at the largest scale that fits the cell, with dimension
+    offsets constant on paper. Returns the geometry with 'scale' added, or None."""
+    geometry = None
+    for scale in scales:
+        paper = dict((key, value * scale) for key, value in TRANSITION_PAPER_MM.items())
+        geometry = transition_two_views(group, paper['dim'], paper['step'], paper['gap'], paper['caption'])
+        if geometry is None:
+            return None
+        geometry['scale'] = scale
+        width, height = geometry['extent']
+        if width / scale <= cell_mm[0] * 0.9 and height / scale <= cell_mm[1] * 0.9:
+            return geometry
+    return geometry
+
+
+def transition_two_views(group, dim_offset_mm=150.0, step_offset_mm=420.0, gap_mm=500.0, caption_mm=260.0):
+    """Plan (HÌNH CHIẾU BẰNG) and side (HÌNH CHIẾU CẠNH) of a reducer / rect-to-round piece.
+
+    group['views'] = two dicts (plan first): a0 inlet size and a1 outlet size across that
+    view (mm), off = signed centre offset of the outlet from the inlet in that view.
+    Each view is the trapezoid inlet face → outlet face over the length L, stacked plan over
+    side. Dimensions: inlet, outlet, L and, when the piece is not flush, the step of each
+    side edge at the outlet (0 on a flush "bằng một mặt" side, so it is left out).
+    Returns dict(kind, code, lines, arcs, dims, captions, stt, extent) in drawing mm.
+    """
+    if not transition_views_valid(group):
+        return None
+    length = float(group['length'])
+    lines, dims, captions = [], [], []
+    stt = None
+    cursor, top_all, bottom_all = 0.0, None, None
+    for index, view in enumerate(group['views']):
+        a0, a1, off = float(view['a0']), float(view['a1']), float(view['off'])
+        top = max(a0 / 2.0, off + a1 / 2.0)
+        bottom = min(-a0 / 2.0, off - a1 / 2.0)
+        oy = cursor - top
+        in_lo, in_hi = (0.0, oy - a0 / 2.0), (0.0, oy + a0 / 2.0)
+        out_lo, out_hi = (length, oy + off - a1 / 2.0), (length, oy + off + a1 / 2.0)
+        # Lines of this view: 0 inlet face, 1 outlet face, 2 low side, 3 high side. Dimensions
+        # reference these drawn lines (their ends or the whole face), so no helper lines show.
+        base = len(lines)
+        for p, q in ((in_lo, in_hi), (out_lo, out_hi), (in_lo, out_lo), (in_hi, out_hi)):
+            lines.append((p[0], p[1], q[0], q[1]))
+        inlet, outlet = base, base + 1
+        dims.append(dict(_dim('inlet', in_lo, in_hi, (-1.0, 0.0), dim_offset_mm, a0),
+                         refs=((inlet, 0), (inlet, 1))))
+        dims.append(dict(_dim('outlet', out_lo, out_hi, (1.0, 0.0), dim_offset_mm, a1),
+                         refs=((outlet, 0), (outlet, 1))))
+        # Length above the view (under its caption): the sheet puts the viewport title right
+        # under the drawn lines, and a dimension below them would be covered.
+        dims.append(dict(_dim('length', (0.0, oy + top), (length, oy + top), (0.0, 1.0), dim_offset_mm, length),
+                         refs=((inlet, None), (outlet, None))))
+        low_step = (off - a1 / 2.0) + a0 / 2.0
+        high_step = a0 / 2.0 - (off + a1 / 2.0)
+        # Concentric in this view: inlet and outlet sizes already say it. Off-centre: dimension
+        # each side edge's step at the outlet (a flush side has none).
+        if abs(low_step - high_step) > 0.5:
+            # Two short horizontal extension lines past the outlet face (inlet edge level and
+            # outlet edge level): Revit measures two parallel lines square, but two loose
+            # points diagonally.
+            reach = length + step_offset_mm * 1.25
+            for step, inlet_y, outlet_y in ((low_step, oy - a0 / 2.0, out_lo[1]), (high_step, oy + a0 / 2.0, out_hi[1])):
+                if abs(step) <= 0.5:
+                    continue
+                first = len(lines)
+                lines.append((length, inlet_y, reach, inlet_y))
+                lines.append((length, outlet_y, reach, outlet_y))
+                dims.append(dict(_dim('step', (length, inlet_y), (length, outlet_y), (1.0, 0.0), step_offset_mm,
+                                      abs(step)), refs=((first, None), (first + 1, None))))
+        captions.append((length / 2.0, oy + top + caption_mm, TRANSITION_CAPTIONS[index]))
+        if stt is None:
+            stt = (length / 2.0, oy + off / 2.0)
+        top_all = oy + top + caption_mm * 1.3 if top_all is None else top_all
+        bottom_all = oy + bottom - dim_offset_mm * 0.3
+        # The next view's caption and length dimension sit above its top: keep them clear.
+        cursor = bottom_all - gap_mm - caption_mm * 1.3
+    left, right = -dim_offset_mm * 1.6, length + step_offset_mm * 1.3
+    return dict(kind=group.get('code'), code=group.get('code'), lines=lines, arcs=[], dims=dims,
+                captions=captions, stt=stt, extent=(right - left, top_all - bottom_all))
+
+
+def detail_scale(extent_mm, cell_mm, fill=0.85, scales=DETAIL_SCALES):
+    """Smallest detail scale (largest drawing) at which the content fits the paper cell."""
+    width, height = float(extent_mm[0]), float(extent_mm[1])
+    for scale in scales:
+        if width / scale <= cell_mm[0] * fill and height / scale <= cell_mm[1] * fill:
+            return scale
+    return scales[-1]
+
+
 def detail_geometry_center(geometry):
     """Return a centered tag point for generated fitting-detail line/arc geometry."""
+    if (geometry or {}).get('stt'):
+        return tuple(geometry['stt'])
     points = []
     for line in (geometry or {}).get('lines', []):
         if len(line) == 4:

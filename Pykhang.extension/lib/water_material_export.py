@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
 water_material_export.py — Xuất phiếu yêu cầu cấp vật tư ra file Excel chuẩn theo đúng mẫu phôi gốc:
-- Chiller: cung cấp vật tư chiller.xlsx -> Sheet 'CH-01'
-- Cấp thoát nước: Cung cấp vật tư cấp thoát nước.xlsx -> Sheet 'PYCCVT'
-- Chữa cháy: Ống thép & phụ kiện chữa cháy.xlsx -> Sheet 'PYCCVT - FP-023'
+- Chiller: material_request_chiller.xlsx -> Sheet 'CH-01'
+- Cấp thoát nước: material_request_plumbing.xlsx -> Sheet 'PYCCVT'
+- Chữa cháy: material_request_fire_protection.xlsx -> Sheet 'PYCCVT - FP-023'
 
 Tương thích hoàn toàn cả IronPython 2.7 (Revit) và CPython 3.
 Không phụ thuộc Excel hay openpyxl runtime; bảo toàn 100% định dạng, merged cells, font chữ và thiết lập in ấn.
@@ -20,6 +20,7 @@ import shutil
 import sys
 import tempfile
 import zipfile
+import pk_resources
 from xml.dom import minidom
 
 # Hỗ trợ chuỗi tương thích Python 2/3
@@ -34,13 +35,11 @@ NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
 
-TEMPLATE_DIR = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), "..", "Pykhangmanage.tab", "Resources", "Excel Template"
-))
+TEMPLATE_DIR = pk_resources.TEMPLATE_DIR
 
 TEMPLATE_MAP = {
     "chiller": {
-        "file": "cung cấp vật tư chiller.xlsx",
+        "file": "material_request_chiller.xlsx",
         "sheet_name": "CH-01",
         "header_rows": 11,
         "first_item_row": 12,
@@ -49,7 +48,7 @@ TEMPLATE_MAP = {
         "sign_name_row": 68
     },
     "plumbing": {
-        "file": "Cung cấp vật tư cấp thoát nước.xlsx",
+        "file": "material_request_plumbing.xlsx",
         "sheet_name": "PYCCVT",
         "header_rows": 11,
         "first_item_row": 12,
@@ -58,7 +57,7 @@ TEMPLATE_MAP = {
         "sign_name_row": 38
     },
     "fire_protection": {
-        "file": "Ống thép & phụ kiện chữa cháy.xlsx",
+        "file": "material_request_fire_protection.xlsx",
         "sheet_name": "PYCCVT - FP-023",
         "header_rows": 11,
         "first_item_row": 12,
@@ -67,6 +66,9 @@ TEMPLATE_MAP = {
         "sign_name_row": 32
     }
 }
+# CTN is split into Cấp nước and Thoát nước; both use the CTN template, one phiếu per system.
+TEMPLATE_MAP["water_supply"] = TEMPLATE_MAP["plumbing"]
+TEMPLATE_MAP["drainage"] = TEMPLATE_MAP["plumbing"]
 
 
 def _clean_str(val):

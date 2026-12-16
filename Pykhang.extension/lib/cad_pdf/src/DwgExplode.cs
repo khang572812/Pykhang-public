@@ -13,7 +13,7 @@ internal static class DwgExplode
 
 	private const int MaxBorn = 400000;
 
-	public static int Run(BlockRecord space, SheetPlan plan, VieExportOptions opt, ExportReport report, bool frameAware)
+	public static int Run(BlockRecord space, SheetPlan plan, ExportOptions opt, ExportReport report, bool frameAware)
 	{
 		if (space == null || opt == null || !opt.ExplodeBlocks)
 		{

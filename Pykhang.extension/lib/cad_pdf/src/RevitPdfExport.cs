@@ -10,7 +10,7 @@ public static class RevitPdfExport
 {
 	public static bool Supported => true;
 
-	public static List<string> Run(Document doc, VieExportOptions opt, ExportReport report, Action<int, int, string> progress)
+	public static List<string> Run(Document doc, ExportOptions opt, ExportReport report, Action<int, int, string> progress)
 	{
 		List<string> list = new List<string>();
 		List<ExportItem> list2 = opt.Items.OrderBy((ExportItem i) => i.Order).ToList();
@@ -83,7 +83,7 @@ public static class RevitPdfExport
 		return list;
 	}
 
-	private static PDFExportOptions Build(VieExportOptions opt)
+	private static PDFExportOptions Build(ExportOptions opt)
 	{
 		PDFExportOptions pDFExportOptions = new PDFExportOptions();
 		pDFExportOptions.ColorDepth = ((opt.PdfInk != 2) ? ((opt.PdfInk == 1) ? ColorDepthType.GrayScale : ColorDepthType.Color) : ColorDepthType.BlackLine);

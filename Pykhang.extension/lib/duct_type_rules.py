@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 import copy
 import re
+import duct_spec_groups
 
 text_type = type(u'')
 TYPE_KEYS = ('duct_type_unique_id', 'duct_type_name')
@@ -24,6 +25,7 @@ def strip_project_types(config):
     if not isinstance(specs, dict):
         return
     scoped = specs.pop('type_classification_enabled', None)
+    duct_spec_groups.strip_types(specs)
     if scoped:
         # New Type-based wrapping rules belong to this RVT, not every project.
         specs.pop('wrapping_rules', None)
@@ -59,34 +61,42 @@ def in_band(row, size):
 
 
 def classify(specs, unique_id, name, size):
+    """Kind, joint and EI levels for a Duct Type at a size, from the Type's spec group."""
     if not enabled(specs):
         return None
-    candidates = []
-    for key in ('ordinary', 'fire'):
-        for row in specs.get(key, []):
-            if not type_matches(row, unique_id, name) or not in_band(row, size):
-                continue
+    duct_spec_groups.migrate(specs)
+    group_id = duct_spec_groups.group_of(specs, unique_id, name)
+    if not group_id:
+        raise ValueError('Duct Type chưa gán nhóm quy cách trong MEP Setting: ' + name)
+    if group_id == duct_spec_groups.NONE:
+        raise ValueError('Duct Type đang đặt "Không dùng" trong MEP Setting: ' + name)
+    group = duct_spec_groups.find(specs, group_id)
+    if group is None:
+        raise ValueError('Nhóm quy cách của Duct Type {} không còn tồn tại.'.format(name))
+    rows = [row for row in duct_spec_groups.rows(specs, group_id) if in_band(row, size)]
+    if not rows:
+        raise ValueError('Nhóm quy cách "{}" chưa có dải W cho {:g} mm (Duct Type {}).'.format(
+            group.get('name', ''), size, name))
+    if group['kind'] == 'ordinary':
+        result = dict(kind='ordinary', joint='', ei_override='', allowed_ei=[])
+    else:
+        allowed, joints = set(), set()
+        for row in rows:
             joint = text_type(row.get('joint_type') or '').upper()
-            if key == 'ordinary':
-                result = dict(kind='ordinary', joint='', ei_override='', allowed_ei=[])
-            elif 'TDF55' in joint:
-                result = dict(kind='fire', joint='TDF55', ei_override='EI120', allowed_ei=['EI120'])
+            if 'TDF55' in joint:
+                allowed.add('EI120')
+                joints.add('TDF55')
             elif 'TDC' in joint:
-                allowed = re.findall(r'EI\d+', text_type(row.get('ei_label') or '').upper())
-                allowed = [ei for ei in allowed if ei in ('EI30', 'EI45', 'EI60')]
-                if not allowed:
+                levels = [ei for ei in re.findall(r'EI\d+', text_type(row.get('ei_label') or '').upper())
+                          if ei in ('EI30', 'EI45', 'EI60')]
+                if not levels:
                     raise ValueError('Square TDC phải chọn EI30, EI45 hoặc EI60 trong quy cách.')
-                allowed = sorted(set(allowed))
-                result = dict(kind='fire', joint='TDC',
-                              ei_override=allowed[0] if len(allowed) == 1 else '', allowed_ei=allowed)
+                allowed.update(levels)
+                joints.add('TDC')
             else:
-                raise ValueError('Type chống cháy phải gán mối nối TDC hoặc TDF55.')
-            if result not in candidates:
-                candidates.append(result)
-    if not candidates:
-        raise ValueError('Duct Type chưa được gán trong dải W của MEP Config: ' + name)
-    if len(candidates) != 1:
-        raise ValueError('Duct Type khớp nhiều loại/cấp EI trong cùng dải W: ' + name)
-    result = copy.deepcopy(candidates[0])
-    result.update(duct_type_unique_id=unique_id, duct_type_name=name)
+                raise ValueError('Nhóm chống cháy phải dùng mối nối TDC hoặc TDF55.')
+        allowed = sorted(allowed, key=lambda ei: int(ei[2:]))
+        result = dict(kind='fire', joint=next(iter(joints)) if len(joints) == 1 else '',
+                      ei_override=allowed[0] if len(allowed) == 1 else '', allowed_ei=allowed)
+    result.update(duct_type_unique_id=unique_id, duct_type_name=name, group=group_id)
     return result

@@ -185,7 +185,7 @@ public sealed class ExportWindow : Window
 
 	public string Choice { get; private set; }
 
-	public VieExportOptions Options { get; private set; }
+	public ExportOptions Options { get; private set; }
 
 	public ExportWindow(List<ExportItem> sheets, List<ExportItem> views, ExportItem current, List<ExportCollector.SheetSetInfo> sets, string startFolder)
 	{
@@ -420,8 +420,8 @@ public sealed class ExportWindow : Window
 
 	private static System.Windows.Media.Brush MakeOnFill()
 	{
-		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
+
+
 		LinearGradientBrush linearGradientBrush = new LinearGradientBrush
 		{
 			StartPoint = new Point(0.0, 0.0),
@@ -1248,8 +1248,8 @@ public sealed class ExportWindow : Window
 		{
 			Warn("Số bản vẽ mỗi hàng phải là số nguyên không âm."); return;
 		}
-		VieExportOptions vieExportOptions = Harvest();
-		string text = vieExportOptions.Validate();
+		ExportOptions options = Harvest();
+		string text = options.Validate();
 		if (text != null)
 		{
 			Warn(text);
@@ -1261,7 +1261,7 @@ public sealed class ExportWindow : Window
 			return;
 		}
 		Choice = what;
-		Options = vieExportOptions;
+		Options = options;
 		base.DialogResult = true;
 		Close();
 	}
@@ -1272,54 +1272,54 @@ public sealed class ExportWindow : Window
 		_status.Foreground = Ocean.Danger;
 	}
 
-	private VieExportOptions Harvest()
+	private ExportOptions Harvest()
 	{
-		VieExportOptions vieExportOptions = new VieExportOptions();
-		vieExportOptions.OutputFolder = (_folder.Text ?? string.Empty).Trim();
-		vieExportOptions.Items = (from r in _rows
+		ExportOptions options = new ExportOptions();
+		options.OutputFolder = (_folder.Text ?? string.Empty).Trim();
+		options.Items = (from r in _rows
 			where r.Sel
 			select r.Item).ToList();
-		for (int num = 0; num < vieExportOptions.Items.Count; num++)
+		for (int num = 0; num < options.Items.Count; num++)
 		{
-			vieExportOptions.Items[num].Order = num;
+			options.Items[num].Order = num;
 		}
-		vieExportOptions.Mode = (CadLayoutMode)Math.Max(0, _mode.SelectedIndex);
-		vieExportOptions.MergedFileName = _merged.Text;
-		vieExportOptions.SingleLayoutName = _layoutName.Text;
-		vieExportOptions.Prefix = _prefix.Text ?? string.Empty;
-		vieExportOptions.Suffix = _suffix.Text ?? string.Empty;
-		vieExportOptions.GapMm = Num(_gap.Text, 500.0);
-		vieExportOptions.ColumnsPerRow = (int)Num(_cols.Text, 0.0);
-		vieExportOptions.TrueColor = _trueColor.IsChecked == true;
-		vieExportOptions.PropertiesByEntity = _byEntity.IsChecked == true;
-		vieExportOptions.MergeCoincidentLines = _mergeLines.IsChecked == true;
-		vieExportOptions.TrimOutsideFrame = _trim.IsChecked == true;
-		vieExportOptions.ShowCropBorder = _border.IsChecked == true;
-		vieExportOptions.WrapSheetInBlock = _wrap.IsChecked == true;
-		vieExportOptions.DwgVersion = (_dwgVer.SelectedItem as string) ?? "2013";
-		vieExportOptions.CadLink = (LinkColorMode)Math.Max(0, _cadLink.SelectedIndex);
-		vieExportOptions.CadLinkRgb = _cadRgb;
-		vieExportOptions.RevitLink = (LinkColorMode)Math.Max(0, _rvtLink.SelectedIndex);
-		vieExportOptions.RevitLinkRgb = _rvtRgb;
-		vieExportOptions.ExplodeBlocks = _explode.IsChecked == true;
-		vieExportOptions.KeepBackgroundBlocks = _keepBg.IsChecked == true;
-		vieExportOptions.Engine = (DwgEngine)Math.Max(0, _engine.SelectedIndex);
-		vieExportOptions.AcadAudit = _audit.IsChecked == true;
-		vieExportOptions.PdfCombine = _pdfCombine.IsChecked == true;
-		vieExportOptions.PdfCombinedName = _pdfName.Text;
-		vieExportOptions.PdfInk = Math.Max(0, _pdfInk.SelectedIndex);
-		vieExportOptions.PdfRaster = Math.Max(0, _pdfRaster.SelectedIndex);
-		vieExportOptions.PdfDpi = (int)Num(_pdfDpi.SelectedItem as string, 1200.0);
-		vieExportOptions.PdfPaper = ((_pdfPaper.SelectedIndex <= 0) ? string.Empty : ((_pdfPaper.SelectedItem as string) ?? string.Empty));
-		vieExportOptions.PdfOrient = Math.Max(0, _pdfOrient.SelectedIndex);
-		vieExportOptions.PdfHideCropBoundaries = _pdfCrop.IsChecked == true;
-		vieExportOptions.PdfHideScopeBoxes = _pdfScope.IsChecked == true;
-		vieExportOptions.PdfHideRefPlanes = _pdfRef.IsChecked == true;
-		vieExportOptions.PdfHideUnrefTags = _pdfTags.IsChecked == true;
-		vieExportOptions.PdfMaskCoincidentLines = _pdfMask.IsChecked == true;
-		vieExportOptions.PdfPrefix = _pdfPrefix.Text ?? string.Empty;
-		vieExportOptions.PdfSuffix = _pdfSuffix.Text ?? string.Empty;
-		return vieExportOptions;
+		options.Mode = (CadLayoutMode)Math.Max(0, _mode.SelectedIndex);
+		options.MergedFileName = _merged.Text;
+		options.SingleLayoutName = _layoutName.Text;
+		options.Prefix = _prefix.Text ?? string.Empty;
+		options.Suffix = _suffix.Text ?? string.Empty;
+		options.GapMm = Num(_gap.Text, 500.0);
+		options.ColumnsPerRow = (int)Num(_cols.Text, 0.0);
+		options.TrueColor = _trueColor.IsChecked == true;
+		options.PropertiesByEntity = _byEntity.IsChecked == true;
+		options.MergeCoincidentLines = _mergeLines.IsChecked == true;
+		options.TrimOutsideFrame = _trim.IsChecked == true;
+		options.ShowCropBorder = _border.IsChecked == true;
+		options.WrapSheetInBlock = _wrap.IsChecked == true;
+		options.DwgVersion = (_dwgVer.SelectedItem as string) ?? "2013";
+		options.CadLink = (LinkColorMode)Math.Max(0, _cadLink.SelectedIndex);
+		options.CadLinkRgb = _cadRgb;
+		options.RevitLink = (LinkColorMode)Math.Max(0, _rvtLink.SelectedIndex);
+		options.RevitLinkRgb = _rvtRgb;
+		options.ExplodeBlocks = _explode.IsChecked == true;
+		options.KeepBackgroundBlocks = _keepBg.IsChecked == true;
+		options.Engine = (DwgEngine)Math.Max(0, _engine.SelectedIndex);
+		options.AcadAudit = _audit.IsChecked == true;
+		options.PdfCombine = _pdfCombine.IsChecked == true;
+		options.PdfCombinedName = _pdfName.Text;
+		options.PdfInk = Math.Max(0, _pdfInk.SelectedIndex);
+		options.PdfRaster = Math.Max(0, _pdfRaster.SelectedIndex);
+		options.PdfDpi = (int)Num(_pdfDpi.SelectedItem as string, 1200.0);
+		options.PdfPaper = ((_pdfPaper.SelectedIndex <= 0) ? string.Empty : ((_pdfPaper.SelectedItem as string) ?? string.Empty));
+		options.PdfOrient = Math.Max(0, _pdfOrient.SelectedIndex);
+		options.PdfHideCropBoundaries = _pdfCrop.IsChecked == true;
+		options.PdfHideScopeBoxes = _pdfScope.IsChecked == true;
+		options.PdfHideRefPlanes = _pdfRef.IsChecked == true;
+		options.PdfHideUnrefTags = _pdfTags.IsChecked == true;
+		options.PdfMaskCoincidentLines = _pdfMask.IsChecked == true;
+		options.PdfPrefix = _pdfPrefix.Text ?? string.Empty;
+		options.PdfSuffix = _pdfSuffix.Text ?? string.Empty;
+		return options;
 	}
 
 	private static double Num(string s, double def)

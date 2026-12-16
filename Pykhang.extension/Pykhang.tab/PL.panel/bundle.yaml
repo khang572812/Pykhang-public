@@ -3,9 +3,6 @@ tooltip: "Bộ công cụ tự động hóa cấp thoát nước và thông hơi
 author: "Pykhang"
 layout:
   - col1
-  - ConnectBranch
   - col3
-  - ---
-  - PipeAccessory
-  - PipeFromCad
-  - SprinklerFlex
+  - col4
+  - SprinklerUnderDuct

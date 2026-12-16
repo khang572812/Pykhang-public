@@ -7,6 +7,7 @@ Tương thích hoàn toàn cả IronPython 2.7 (Revit) và CPython 3.
 from __future__ import unicode_literals
 import copy
 import datetime
+import json
 import math
 import os
 import re
@@ -181,7 +182,11 @@ class WaterConfigEditor(object):
     Quản lý giao diện và nghiệp vụ của một tab hệ thống nước (Chiller, Plumbing hoặc Fire Protection).
     Được tái sử dụng 3 lần cho 3 hệ thống với cấu hình độc lập.
     """
-    def __init__(self, window, system_key, container_grid):
+    # Sub-tab index in WaterConfig.xaml -> step title, in setup order
+    # (spec & catalog, then insulation, then supports that wrap the insulation).
+    STEP_TABS = ((0, u"Quy cách & catalog"), (2, u"Bảo ôn"), (1, u"Giá đỡ"))
+
+    def __init__(self, window, system_key, container_grid=None):
         self.window = window
         self.system_key = system_key
         self.container = container_grid
@@ -190,11 +195,20 @@ class WaterConfigEditor(object):
 
         # Tải XAML
         self.view = self._load_xaml()
+        self.panels = []
         if self.container is not None and self.view is not None:
             if hasattr(self.container, "Children"):
                 self.container.Children.Add(self.view)
             elif hasattr(self.container, "Content"):
                 self.container.Content = self.view
+        elif self.view is not None:
+            # Step mode: hand each sub-tab's content to the window as its own step.
+            # Names stay registered on the parsed root, so find() keeps working.
+            items = list(self.view.Items)
+            for index, title in self.STEP_TABS:
+                content = items[index].Content
+                items[index].Content = None
+                self.panels.append((title, content))
 
         if system_key == "chiller" and self.view is not None:
             from System.Windows import GridLength, Visibility
@@ -252,6 +266,8 @@ class WaterConfigEditor(object):
         self.txt_unit = self.find("txtUnit")
         self.txt_item_code = self.find("txtItemCode")
         self.txt_basis_note = self.find("txtBasisNote")
+        self.txt_build_slope = self.find("txtBuildSlope")
+        self.chk_build_wye = self.find("chkBuildWye")
 
         self.btn_add_catalog = self.find("btnAddCatalog")
         self.btn_remove_catalog = self.find("btnRemoveCatalog")
@@ -321,7 +337,7 @@ class WaterConfigEditor(object):
 
         # 1. Pipe Types
         if self.cb_pipe_type:
-            self.cb_pipe_type.Items.Add("<Tất cả các loại ống>")
+            self.cb_pipe_type.Items.Add("<Chưa chọn Pipe Type>")
             if hasattr(self.window, "pipe_types") and self.window.pipe_types:
                 for item in self.window.pipe_types:
                     name = item[0] if (isinstance(item, (tuple, list)) and len(item) > 0) else item
@@ -341,8 +357,11 @@ class WaterConfigEditor(object):
         # 4. Support Symbols
         if self.cb_support_symbol:
             self.cb_support_symbol.Items.Add("<Chưa chọn / Dùng Symbol dự án>")
-            if hasattr(self.window, "support_symbols") and self.window.support_symbols:
-                for item in self.window.support_symbols:
+            # Pipe hangers only; window.support_symbols is the duct role list.
+            by_role = getattr(self.window, "support_symbols_by_role", None) or {}
+            pipe_symbols = by_role.get("pipe", [])
+            if pipe_symbols:
+                for item in pipe_symbols:
                     name = item[0] if (isinstance(item, (tuple, list)) and len(item) > 0) else item
                     self.cb_support_symbol.Items.Add(name)
             self.cb_support_symbol.SelectedIndex = 0
@@ -393,18 +412,25 @@ class WaterConfigEditor(object):
             if ctrl is not None and hasattr(ctrl, "LostFocus"):
                 ctrl.LostFocus += self.on_catalog_detail_changed
 
-    def _commit_datagrids(self):
-        """Cam kết dứt điểm việc chỉnh sửa các ô trong tất cả DataGrids."""
-        for dg in [self.dg_catalog, self.dg_support_spacing, self.dg_insul_thickness, self.dg_chiller_double_pipe]:
-            if dg is not None:
-                try:
-                    dg.CommitEdit()
-                    from System.Windows.Controls import DataGridEditingUnit
-                    dg.CommitEdit(DataGridEditingUnit.Row, True)
-                except Exception:
-                    pass
+    def _commit_datagrids(self, strict=False):
+        """Cam kết dứt điểm việc chỉnh sửa các ô trong tất cả DataGrids.
 
-    def _extract_grid_items(self, datagrid, fallback_list=None):
+        strict=True (khi Lưu): ô chưa commit được thì báo lỗi thay vì bỏ qua.
+        """
+        for dg in [self.dg_catalog, self.dg_support_spacing, self.dg_insul_thickness, self.dg_chiller_double_pipe]:
+            if dg is None:
+                continue
+            try:
+                from System.Windows.Controls import DataGridEditingUnit
+                ok = dg.CommitEdit(DataGridEditingUnit.Cell, True) and dg.CommitEdit(DataGridEditingUnit.Row, True)
+            except Exception as ex:
+                if strict:
+                    raise ValueError(u"Không hoàn tất được ô đang nhập trong bảng hệ nước: {}".format(ex))
+                continue
+            if strict and not ok:
+                raise ValueError(u"Hãy hoàn tất ô đang nhập trong bảng hệ nước trước khi lưu.")
+
+    def _extract_grid_items(self, datagrid, fallback_list=None, strict=False):
         """
         Trích xuất an toàn danh sách các bản ghi (dict) từ ItemsSource của DataGrid,
         đảm bảo các thay đổi do người dùng trực tiếp gõ vào bảng không bị bỏ rơi,
@@ -470,7 +496,9 @@ class WaterConfigEditor(object):
                     except Exception:
                         items.append(row)
             return items
-        except Exception:
+        except Exception as ex:
+            if strict:
+                raise ValueError(u"Không đọc được dữ liệu bảng hệ nước, thay đổi chưa được lưu: {}".format(ex))
             return copy.deepcopy(fallback_list or [])
 
     def _select_combo_text(self, combo, text):
@@ -514,6 +542,9 @@ class WaterConfigEditor(object):
         if self.txt_unit: self.txt_unit.Text = _clean_str(sys_cfg.get("unit", "m"))
         if self.txt_item_code: self.txt_item_code.Text = _clean_str(sys_cfg.get("item_code", ""))
         if self.txt_basis_note: self.txt_basis_note.Text = _clean_str(sys_cfg.get("basis_note", ""))
+        build = water_material_rules.build_conventions(sys_cfg, self.system_key)
+        if self.txt_build_slope: self.txt_build_slope.Text = "{:g}".format(build["slope_pct"])
+        if self.chk_build_wye: self.chk_build_wye.IsChecked = bool(build["use_wye"])
 
         # Catalog items DataGrid (DataTable)
         self._refresh_catalog_grid()
@@ -589,7 +620,7 @@ class WaterConfigEditor(object):
         dg_insul_thickness, dg_requisition) để không bỏ sót bất kỳ chỉnh sửa nào.
         Xác thực số rõ ràng, báo lỗi nếu dữ liệu không hợp lệ.
         """
-        self._commit_datagrids()
+        self._commit_datagrids(strict=True)
         cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else {}
         ws = cfg.setdefault("water_systems", {})
         sys_cfg = copy.deepcopy(self.system_config)
@@ -610,9 +641,19 @@ class WaterConfigEditor(object):
         if self.txt_unit: sys_cfg["unit"] = _clean_str(self.txt_unit.Text)
         if self.txt_item_code: sys_cfg["item_code"] = _clean_str(self.txt_item_code.Text)
         if self.txt_basis_note: sys_cfg["basis_note"] = _clean_str(self.txt_basis_note.Text)
+        build = dict(sys_cfg.get("build") or {}) if isinstance(sys_cfg.get("build"), dict) else {}
+        if self.txt_build_slope is not None:
+            slope_text = _clean_str(self.txt_build_slope.Text)
+            slope = _clean_num(slope_text) if slope_text else 0.0
+            if slope is None or slope < 0:
+                raise ValueError(u"Độ dốc dựng ống phải là số ≥ 0 (nhận: {}).".format(slope_text))
+            build["slope_pct"] = slope
+        if self.chk_build_wye is not None:
+            build["use_wye"] = bool(self.chk_build_wye.IsChecked)
+        sys_cfg["build"] = build
 
         # Thu thập danh mục vật tư trực tiếp từ dg_catalog.ItemsSource
-        raw_cat = self._extract_grid_items(self.dg_catalog, sys_cfg.get("catalog_items", []))
+        raw_cat = self._extract_grid_items(self.dg_catalog, sys_cfg.get("catalog_items", []), strict=True)
         validated_cat = []
         for c_item in raw_cat:
             c_dict = dict(c_item)
@@ -639,7 +680,7 @@ class WaterConfigEditor(object):
         if self.chk_ignore_vertical: sp["ignore_vertical"] = bool(self.chk_ignore_vertical.IsChecked)
 
         # Thu thập ma trận giá đỡ trực tiếp từ dg_support_spacing.ItemsSource
-        raw_sp = self._extract_grid_items(self.dg_support_spacing, sp.get("spacing_matrix", []))
+        raw_sp = self._extract_grid_items(self.dg_support_spacing, sp.get("spacing_matrix", []), strict=True)
         validated_sp = []
         for s_row in raw_sp:
             s_dict = dict(s_row)
@@ -656,7 +697,7 @@ class WaterConfigEditor(object):
 
         if self.system_key == "chiller" and self.dg_chiller_double_pipe:
             dp_preset = sp.setdefault("double_pipe_preset", {})
-            raw_dp = self._extract_grid_items(self.dg_chiller_double_pipe, dp_preset.get("rows", []))
+            raw_dp = self._extract_grid_items(self.dg_chiller_double_pipe, dp_preset.get("rows", []), strict=True)
             validated_dp = []
             for d_row in raw_dp:
                 d_dict = dict(d_row)
@@ -686,7 +727,7 @@ class WaterConfigEditor(object):
             insul["default_thickness_mm"] = _parse_positive_num(self.txt_default_thickness.Text, "Fallback bảo ôn (mm)", allow_blank=True, default=25.0)
 
         # Thu thập ma trận bảo ôn trực tiếp từ dg_insul_thickness.ItemsSource
-        raw_insul = self._extract_grid_items(self.dg_insul_thickness, insul.get("thickness_matrix", []))
+        raw_insul = self._extract_grid_items(self.dg_insul_thickness, insul.get("thickness_matrix", []), strict=True)
         validated_insul = []
         for i_row in raw_insul:
             i_dict = dict(i_row)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Runner for VieBIM Co + Chếch 45° (1 Elbow 90° + 1 Elbow 45° + optional Reducer).
+"""Runner for Co + Chếch 45° (1 Elbow 90° + 1 Elbow 45° + optional Reducer).
 
 Compatible with IronPython 2.7 inside pyRevit.
 Reuses branch_runner, rolling_offset_runner, and mep_tools_core helpers.
@@ -8,6 +8,7 @@ from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import branch_runner
+import elbow_probe
 import conn_utils
 import mep_tools_core
 import rolling_offset_runner
@@ -66,6 +67,11 @@ def connect_pipes_elbow45(doc, pipe1, pipe2):
     elbow90_pt = _tuple_to_xyz(plan["elbow90_pt"])
     elbow45_pt = _tuple_to_xyz(plan["elbow45_pt"])
     move_tol = mm_to_feet(1.0)
+    short = elbow_probe.segment_problem(
+        elbow90_pt.DistanceTo(elbow45_pt),
+        elbow_probe.takeoff(doc, pipe1, 90.0), elbow_probe.takeoff(doc, pipe1, 45.0), u"cút")
+    if short:
+        raise ValueError(short)
 
     if near1.DistanceTo(p1_target) > move_tol:
         branch_runner.trim_branch_pipe(pipe1, near1, p1_target)

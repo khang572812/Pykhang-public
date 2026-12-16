@@ -5,3 +5,5 @@ layout:
   - DuctOrderDrawing
   - MaterialRequest
   - BatchExport
+  - ReemeGlb
+  - ReemeApply

@@ -220,6 +220,8 @@ def _graphics(doc, uidoc, elements, view=None):
     view = view or doc.ActiveView
     if view is None or view.IsTemplate or not view.AreGraphicsOverridesAllowed():
         raise ValueError(u"View hiện tại không hỗ trợ ghi đè đồ họa.")
+    # Pre-selection may come from the Project Browser (views, types).
+    elements = [e for e in elements if not isinstance(e, (DB.ElementType, DB.View))]
     if not elements:
         elements = list(uidoc.Selection.PickElementsByRectangle(
             _Filter(lambda e: not isinstance(e, (DB.ElementType, DB.View))),

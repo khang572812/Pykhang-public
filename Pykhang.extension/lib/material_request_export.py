@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
 material_request_export.py — Xuất phiếu yêu cầu cung cấp vật tư MEP độc lập:
-- Chiller: cung cấp vật tư chiller.xlsx -> Sheet 'CH-01'
-- Cấp thoát nước: Cung cấp vật tư cấp thoát nước.xlsx -> Sheet 'PYCCVT'
-- Chữa cháy: Ống thép & phụ kiện chữa cháy.xlsx -> Sheet 'PYCCVT - FP-023'
+- Chiller: material_request_chiller.xlsx -> Sheet 'CH-01'
+- Cấp thoát nước: material_request_plumbing.xlsx -> Sheet 'PYCCVT'
+- Chữa cháy: material_request_fire_protection.xlsx -> Sheet 'PYCCVT - FP-023'
 
 Tạo sheet dữ liệu nguồn 'Data_Revit' và liên kết các trường tên hàng, quy cách,
 đơn vị tính và khối lượng đề nghị trên sheet phiếu yêu cầu bằng công thức Excel thật
@@ -25,6 +25,7 @@ import sys
 import tempfile
 from material_request_config import MATCH_COLUMNS
 import zipfile
+import pk_resources
 from xml.dom import minidom
 
 # Hỗ trợ chuỗi tương thích Python 2/3
@@ -39,13 +40,11 @@ NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
 
-TEMPLATE_DIR = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), "..", "Pykhangmanage.tab", "Resources", "Excel Template"
-))
+TEMPLATE_DIR = pk_resources.TEMPLATE_DIR
 
 TEMPLATE_MAP = {
     "chiller": {
-        "file": "cung cấp vật tư chiller.xlsx",
+        "file": "material_request_chiller.xlsx",
         "sheet_name": "CH-01",
         "header_rows": 11,
         "first_item_row": 12,
@@ -54,7 +53,7 @@ TEMPLATE_MAP = {
         "title": "Hệ thống nước Chiller"
     },
     "plumbing": {
-        "file": "Cung cấp vật tư cấp thoát nước.xlsx",
+        "file": "material_request_plumbing.xlsx",
         "sheet_name": "PYCCVT",
         "header_rows": 11,
         "first_item_row": 12,
@@ -63,7 +62,7 @@ TEMPLATE_MAP = {
         "title": "Hệ thống Cấp thoát nước"
     },
     "fire_protection": {
-        "file": "Ống thép & phụ kiện chữa cháy.xlsx",
+        "file": "material_request_fire_protection.xlsx",
         "sheet_name": "PYCCVT - FP-023",
         "header_rows": 11,
         "first_item_row": 12,
@@ -72,6 +71,9 @@ TEMPLATE_MAP = {
         "title": "Hệ thống Chữa cháy"
     }
 }
+# CTN is split into Cấp nước and Thoát nước; both use the CTN template, one phiếu per system.
+TEMPLATE_MAP["water_supply"] = TEMPLATE_MAP["plumbing"]
+TEMPLATE_MAP["drainage"] = TEMPLATE_MAP["plumbing"]
 
 
 def _clean_str(val):
@@ -293,6 +295,9 @@ WATER_ALLOWED_BICS = {
         "OST_MechanicalEquipment"
     }
 }
+# CTN is split into Cấp nước and Thoát nước; both use the CTN template, one phiếu per system.
+WATER_ALLOWED_BICS["water_supply"] = WATER_ALLOWED_BICS["plumbing"]
+WATER_ALLOWED_BICS["drainage"] = WATER_ALLOWED_BICS["plumbing"]
 
 EXCLUDED_CATEGORIES = {
     "OST_ElectricalEquipment",
@@ -874,13 +879,7 @@ def export_material_request_workbook(system_key, header_info, raw_elements, outp
     tpl_info = TEMPLATE_MAP[system_key]
     tpl_file = os.path.join(TEMPLATE_DIR, tpl_info["file"])
     if not os.path.exists(tpl_file):
-        export_cand = os.path.join(TEMPLATE_DIR, "Export", tpl_info["file"])
-        if not os.path.exists(export_cand):
-            export_cand = os.path.join(TEMPLATE_DIR, "Export", "Yêu cầu " + tpl_info["file"])
-        if os.path.exists(export_cand):
-            tpl_file = export_cand
-        else:
-            raise ValueError("Không tìm thấy tệp tin mẫu gốc tại: {}".format(tpl_file))
+        raise ValueError("Không tìm thấy tệp tin mẫu gốc tại: {}".format(tpl_file))
 
     # Chuẩn bị đường dẫn đầu ra an toàn
     if not output_path:

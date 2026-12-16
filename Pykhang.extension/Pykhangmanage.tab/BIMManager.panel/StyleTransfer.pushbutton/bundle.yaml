@@ -1,0 +1,8 @@
+title: "Hợp nhất\nkiểu"
+tooltip: >-
+  Gộp kiểu Dimension, Text, Line Style và View Template: chuyển mọi đối tượng đang dùng các kiểu nguồn
+  sang một kiểu đích, tuỳ chọn xoá kiểu nguồn (an toàn: huỷ xoá nếu kéo theo đối tượng).
+  Bỏ qua đối tượng trong Group hoặc do người khác giữ. Một lần Undo.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

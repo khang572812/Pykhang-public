@@ -36,7 +36,7 @@ def _elem_label(elem):
     try:
         cat = elem.Category.Name if elem.Category else ""
         name = elem.Symbol.Family.Name if isinstance(elem, FamilyInstance) else Element.Name.GetValue(elem)
-        return u"{0} - {1} (Id {2})".format(cat, name, elem.Id.IntegerValue)
+        return u"{0} - {1} (Id {2})".format(cat, name, elem.Id.Value if hasattr(elem.Id, "Value") else elem.Id.IntegerValue)
     except Exception:
         return ""
 

@@ -1,0 +1,8 @@
+title: "Áp thay đổi\nREEME"
+tooltip: >-
+  Áp file *.revit-changes.json tải từ REEME BIM VIEW vào mô hình đang mở: tham số, kích thước,
+  Type và dời/nâng hạ. Kiểm tra trước, hỏi xác nhận, chỉ ghi khi giá trị còn giống lúc xuất GLB.
+  Mỗi thay đổi một Transaction trong một TransactionGroup (Ctrl+Z một lần là hoàn tác cả bộ).
+  Viewer cũng gửi thẳng được qua pyRevit Routes (API «reeme», nạp cùng Pykhang).
+author: Pykhang
+context: doc-project

@@ -455,13 +455,14 @@ def apply_duct_wrapping_rules(targets, duct_types, options, rows, ins_map, stats
             abbr, name, unused = get_system_info(element)
             typed = duct_type_rules.enabled(specs)
             context = duct_type_revit.context(doc, element, specs) if isinstance(element, Duct) else None
-            rule = duct_wrapping_rules.resolve(rows, abbr, name, context) if isinstance(element, Duct) or not typed else None
+            # get_system_info returns the System Type name: rules chosen per System Type match it exactly.
+            rule = duct_wrapping_rules.resolve(rows, abbr, name, context, name) if isinstance(element, Duct) or not typed else None
             if not isinstance(element, Duct):
                 adjacent = [curve for curve in get_connected_pipes_or_ducts(element) if isinstance(curve, Duct)]
                 adjacent_rules = []
                 for curve in adjacent:
                     a, n, unused = get_system_info(curve)
-                    candidate = duct_wrapping_rules.resolve(rows, a, n, duct_type_revit.context(doc, curve, specs))
+                    candidate = duct_wrapping_rules.resolve(rows, a, n, duct_type_revit.context(doc, curve, specs), n)
                     if candidate not in adjacent_rules:
                         adjacent_rules.append(candidate)
                 if len(adjacent_rules) > 1:

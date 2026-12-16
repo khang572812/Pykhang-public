@@ -395,6 +395,8 @@ class SplitPreviewWindow(forms.WPFWindow):
             if item.get('stock_plan') and not item['error']:
                 values[6] = '; '.join('{}–{}: {:.1f} / khổ {:.1f} ({})'.format(p['a'],p['b'],p['length_mm'],p['max_mm'], 'đủ khổ' if p['full_stock'] else 'đoạn bù') for p in item['pieces'])
                 values[7] = '{} đốt đủ khổ; {} đoạn bù; {} vết chia'.format(item['full_count'],item['partial_count'],item['cuts'])
+            if item.get('warning') and not item['error']:
+                values[7] = u'{}\n⚠ {}'.format(values[7], item['warning'])
                 if item.get('joint_sequence'):
                     values[5] = '\n'.join('{} @ {:.1f} mm: {}'.format(j['code'],j['station_mm'],j['mapping'].get('family_type','Nối trực tiếp')) for j in item['joint_sequence'])
                 if item.get('virtual_split'):

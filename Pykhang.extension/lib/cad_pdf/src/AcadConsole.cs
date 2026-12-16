@@ -72,7 +72,7 @@ internal static class AcadConsole
 		return _cached;
 	}
 
-	public static int Certify(IEnumerable<string> files, bool purge, ExportReport report, Action<int, int, string> progress)
+	public static int Certify(IEnumerable<string> files, bool purge, string dwgVersion, ExportReport report, Action<int, int, string> progress)
 	{
 		string text = Find();
 		if (text == null)
@@ -84,10 +84,10 @@ internal static class AcadConsole
 		{
 			return 0;
 		}
-		string text2 = Path.Combine(Path.GetTempPath(), "vie_certify_" + Guid.NewGuid().ToString("N") + ".scr");
+		string text2 = Path.Combine(Path.GetTempPath(), "pykhang_certify_" + Guid.NewGuid().ToString("N") + ".scr");
 		try
 		{
-			File.WriteAllText(text2, Script(purge), Encoding.ASCII);
+			File.WriteAllText(text2, Script(purge, dwgVersion), Encoding.ASCII);
 		}
 		catch (Exception ex)
 		{
@@ -119,8 +119,9 @@ internal static class AcadConsole
 		return num;
 	}
 
-	private static string Script(bool purge)
+	private static string Script(bool purge, string dwgVersion)
 	{
+		string version = dwgVersion == "2010" || dwgVersion == "2018" ? dwgVersion : "2013";
 		StringBuilder stringBuilder = new StringBuilder();
 		stringBuilder.AppendLine("_.FILEDIA");
 		stringBuilder.AppendLine("0");
@@ -133,7 +134,12 @@ internal static class AcadConsole
 			stringBuilder.AppendLine("*");
 			stringBuilder.AppendLine("_N");
 		}
-		stringBuilder.AppendLine("_.QSAVE");
+		// QSAVE follows AutoCAD's default save format and can upgrade a 2010 file.
+		// SAVEAS states the chosen version; LISP keeps paths with spaces intact and
+		// answers the overwrite prompt only if AutoCAD asks it.
+		stringBuilder.AppendLine("(setq pyk_f (strcat (getvar \"DWGPREFIX\") (getvar \"DWGNAME\")))");
+		stringBuilder.AppendLine("(command \"_.SAVEAS\" \"" + version + "\" pyk_f)");
+		stringBuilder.AppendLine("(while (> (getvar \"CMDACTIVE\") 0) (command \"_Y\"))");
 		stringBuilder.AppendLine("_.QUIT");
 		stringBuilder.AppendLine("_Y");
 		return stringBuilder.ToString();

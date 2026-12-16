@@ -9,11 +9,11 @@ namespace Pykhang.CadPdf;
 
 public static class ExportPipeline
 {
-	public static ExportReport RunCad(Document doc, VieExportOptions opt, Action<string, int, int, string> progress)
+	public static ExportReport RunCad(Document doc, ExportOptions opt, Action<string, int, int, string> progress)
 	{
 		ExportReport exportReport = new ExportReport();
 		Stopwatch stopwatch = Stopwatch.StartNew();
-		string text = Path.Combine(Path.GetTempPath(), "VieBIM_CAD_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+		string text = Path.Combine(Path.GetTempPath(), "Pykhang_CAD_" + Guid.NewGuid().ToString("N").Substring(0, 8));
 		try
 		{
 			Directory.CreateDirectory(text);
@@ -41,7 +41,7 @@ public static class ExportPipeline
 			else if (flag && AcadConsole.Available && list2.Count > 0)
 			{
 				Stopwatch stopwatch3 = Stopwatch.StartNew();
-				int num = AcadConsole.Certify(list2, opt.AcadAudit, exportReport, delegate(int i, int c, string s)
+				int num = AcadConsole.Certify(list2, opt.AcadAudit, opt.DwgVersion, exportReport, delegate(int i, int c, string s)
 				{
 					Report(progress, "AutoCAD đang kiểm tra file", i, c, s);
 				});
@@ -62,7 +62,7 @@ public static class ExportPipeline
 		return exportReport;
 	}
 
-	public static ExportReport RunPdf(Document doc, VieExportOptions opt, Action<string, int, int, string> progress)
+	public static ExportReport RunPdf(Document doc, ExportOptions opt, Action<string, int, int, string> progress)
 	{
 		ExportReport exportReport = new ExportReport
 		{
@@ -126,6 +126,10 @@ public static class ExportPipeline
 			if (r.TrimmedOut > 0)
 			{
 				stringBuilder.AppendLine("Đã cắt bỏ " + r.TrimmedOut + " nét nằm ngoài khung tên.");
+			}
+			if (r.OutsideViewports > 0)
+			{
+				stringBuilder.AppendLine("Đã bỏ " + r.OutsideViewports + " đối tượng nằm ngoài mọi viewport (AutoCAD cũng không hiển thị chúng).");
 			}
 			if (r.ImgKept + r.ImgLost > 0)
 			{

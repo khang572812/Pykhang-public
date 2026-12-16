@@ -106,7 +106,7 @@ def _nipple_ends(nipple):
     return ports[1 - outlet_index], ports[outlet_index]
 
 
-def _flex_target(doc, owner, system, pipe_type, level, diameter):
+def _flex_target(doc, owner, system, pipe_type, level, diameter, axis=None):
     """Use pipe routing to create a reducer, then replace the temporary pipe with flex."""
     port = _ports(owner, True)[0]
     head_diameter = port.Radius * 2
@@ -136,8 +136,9 @@ def _flex_target(doc, owner, system, pipe_type, level, diameter):
     if (len(ports) != 2 or len(free) != 1
             or any(c.Shape != DB.ConnectorProfileType.Round for c in ports)
             or abs(free[0].Radius * 2 - diameter) > mm_to_feet(0.5)
-            or free[0].CoordinateSystem.BasisZ.Z < 0.99):
-        raise ValueError("Côn chuyển không có đầu ra tròn hướng lên đúng cỡ ống mềm.")
+            or (free[0].CoordinateSystem.BasisZ.Z if axis is None
+                else free[0].CoordinateSystem.BasisZ.DotProduct(axis)) < 0.99):
+        raise ValueError("Côn chuyển không có đầu ra tròn đúng hướng, đúng cỡ ống mềm.")
     return reducer
 
 
@@ -179,8 +180,100 @@ def verify(doc, result):
         raise ValueError("Đầu phun bị dịch chuyển, xoay hoặc đổi cỡ khi nối.")
 
 
+def is_open_fitting(elem):
+    return (isinstance(elem, DB.FamilyInstance) and elem.Category is not None
+            and cu.get_id_val(elem.Category.Id) == int(DB.BuiltInCategory.OST_PipeFitting)
+            and len(_ports(elem, True)) == 1)
+
+
+def _is_vertical_open(elem):
+    if not isinstance(elem, Pipe) or not isinstance(elem.Location.Curve, DB.Line):
+        return False
+    return abs(elem.Location.Curve.Direction.Z) > 0.99 and len(_ports(elem, True)) > 0
+
+
+def _elbow_on_vertical(doc, pipe, system, pick_point, sprinkler_origin):
+    """Open end of a vertical pipe -> elbow turned horizontally toward the head."""
+    port = min(_ports(pipe, True), key=lambda c: c.Origin.DistanceTo(pick_point))
+    origin = port.Origin
+    flat = DB.XYZ(sprinkler_origin.X - origin.X, sprinkler_origin.Y - origin.Y, 0)
+    if flat.GetLength() < mm_to_feet(10):
+        raise ValueError("Đầu phun nằm ngay dưới ống đứng; không xác định được hướng co.")
+    direction = flat.Normalize()
+    temporary = _pipe(doc, system, pipe.GetTypeId(), pipe.ReferenceLevel.Id, origin,
+                      origin + direction * mm_to_feet(300), cu.get_diameter(pipe))
+    elbow = doc.Create.NewElbowFitting(port, _nearest(temporary, origin))
+    doc.Regenerate()
+    elbow_id = elbow.Id
+    doc.Delete(temporary.Id)
+    doc.Regenerate()
+    elbow = doc.GetElement(elbow_id)
+    if elbow is None or len(_ports(elbow, True)) != 1:
+        raise ValueError("Không tạo được co ngang tại đầu ống đứng.")
+    if _ports(elbow, True)[0].CoordinateSystem.BasisZ.DotProduct(direction) < 0.99:
+        raise ValueError("Co tạo ra không quay đúng hướng đầu phun.")
+    return elbow
+
+
+def _build_from_fitting(doc, sprinkler, fitting, options, pick_point=None):
+    """Type 1 on an existing elbow (or a vertical pipe's open end, which gets a new
+    horizontal elbow): nipple on the open port, then flex to the head."""
+    if fitting.Pinned or fitting.GroupId != DB.ElementId.InvalidElementId:
+        raise ValueError("Co đang ghim hoặc nằm trong Group.")
+    if sprinkler.Category is None or cu.get_id_val(sprinkler.Category.Id) != int(DB.BuiltInCategory.OST_Sprinklers):
+        raise ValueError("Chọn đúng đầu phun Sprinkler.")
+    ports = _ports(sprinkler, True)
+    if len(ports) != 1:
+        raise ValueError("Đầu phun cần đúng một connector ống đang hở.")
+    spr_port = ports[0]
+    if spr_port.Shape != DB.ConnectorProfileType.Round or spr_port.CoordinateSystem.BasisZ.Z < 0.99:
+        raise ValueError("Chỉ hỗ trợ đầu phun có connector tròn hướng lên.")
+    host = fitting if isinstance(fitting, Pipe) else None
+    for c in _ports(fitting) if host is None else ():
+        for ref in c.AllRefs:
+            if isinstance(ref.Owner, Pipe) and c.IsConnectedTo(ref):
+                host = ref.Owner
+    if host is None:
+        raise ValueError("Co cần nối với ít nhất một ống để lấy System/Type/Level.")
+    system = cu.get_system_type_id_strict(host)
+    system_type = doc.GetElement(system)
+    if system_type is None or not str(system_type.SystemClassification).startswith("FireProtect"):
+        raise ValueError("Ống nối với co cần có System Type chữa cháy (Fire Protection).")
+    level = host.ReferenceLevel.Id
+    diameter = mm_to_feet(rules.positive_mm(options["diameter_mm"], "Đường kính"))
+    symbol = doc.GetElement(options["nipple_id"])
+    flex_type = doc.GetElement(options["flex_id"])
+    if not isinstance(symbol, DB.FamilySymbol) or symbol.Category is None or cu.get_id_val(symbol.Category.Id) != int(DB.BuiltInCategory.OST_PipeFitting):
+        raise ValueError("Type kép đã chọn không còn hợp lệ.")
+    if not isinstance(flex_type, DB.Plumbing.FlexPipeType):
+        raise ValueError("Type ống mềm đã chọn không còn hợp lệ.")
+    extra = {"far": [], "main_segments": [], "main_diameter": 0.0,
+             "sprinkler_origin": spr_port.Origin, "sprinkler_direction": spr_port.CoordinateSystem.BasisZ,
+             "sprinkler_diameter": spr_port.Radius * 2}
+    target = _flex_target(doc, sprinkler, system, host.GetTypeId(), level, diameter)
+    pairs, closed = [], []
+    if pick_point is not None:
+        elbow = _elbow_on_vertical(doc, host, system, pick_point, extra["sprinkler_origin"])
+        _link(pairs, host, elbow)
+        closed.append(elbow.Id)
+        fitting = elbow
+    open_port = _ports(fitting, True)[0]
+    direction = open_port.CoordinateSystem.BasisZ
+    anchor = _flex_target(doc, fitting, system, host.GetTypeId(), level, diameter, direction)
+    if anchor.Id != fitting.Id:
+        _link(pairs, fitting, anchor)
+        closed.append(anchor.Id)
+    start = _ports(anchor, True)[0].Origin
+    return _attach(doc, anchor, start, direction, target, sprinkler, symbol, flex_type, system, level,
+                   diameter, options, pairs, closed, extra)
+
+
 def build(doc, sprinkler, main, pick_point, mode, options):
     """Build one assembly. Inputs are model elements from the current selection."""
+    if mode == 1 and is_open_fitting(main):
+        return _build_from_fitting(doc, sprinkler, main, options)
+    if mode == 1 and _is_vertical_open(main):
+        return _build_from_fitting(doc, sprinkler, main, options, pick_point)
     if not isinstance(main, Pipe) or not isinstance(main.Location.Curve, DB.Line):
         raise ValueError("Chọn ống chính Pipe thẳng.")
     if main.Pinned or main.GroupId != DB.ElementId.InvalidElementId:
@@ -207,7 +300,9 @@ def build(doc, sprinkler, main, pick_point, mode, options):
     curve = main.Location.Curve
     route = rules.layout(_tuple(curve.GetEndPoint(0)), _tuple(curve.GetEndPoint(1)),
                          _tuple(pick_point), _tuple(spr_port.Origin), mode,
-                         options["rise_mm"], options["branch_mm"], allow_endpoint=(mode == 1))
+                         options["rise_mm"], options["branch_mm"], allow_endpoint=(mode == 1),
+                         open_ends=tuple(not _nearest(main, curve.GetEndPoint(i)).IsConnected for i in (0, 1)),
+                         clamp=True)
     q = _xyz(route["tee"])
     endpoint = route.get("endpoint")
     if endpoint is not None:
@@ -272,6 +367,17 @@ def build(doc, sprinkler, main, pick_point, mode, options):
             anchor = adapter
             start = _ports(anchor, True)[0].Origin
 
+    closed = [junction.Id] + [f.Id for f in fittings] + [p.Id for p in legs[:-1]]
+    return _attach(doc, anchor, start, direction, target, sprinkler, symbol, flex_type, system, level,
+                   diameter, options, pairs, closed,
+                   {"far": far, "main_segments": main_segments, "main_diameter": main_diameter,
+                    "sprinkler_origin": sprinkler_origin, "sprinkler_direction": sprinkler_direction,
+                    "sprinkler_diameter": sprinkler_diameter})
+
+
+def _attach(doc, anchor, start, direction, target, sprinkler, symbol, flex_type, system, level,
+            diameter, options, pairs, closed, extra):
+    """Nipple on anchor's open port along direction, then flex to the sprinkler target."""
     piece = accessory._drop_piece(doc, symbol, start, diameter)
     nipple = piece["fi"]
     dn = nipple.LookupParameter("DN")
@@ -321,16 +427,14 @@ def build(doc, sprinkler, main, pick_point, mode, options):
     _link(pairs, anchor, nipple)
     _link(pairs, nipple, flex)
     _link(pairs, flex, target)
-    closed = [junction.Id, nipple.Id, flex.Id] + [f.Id for f in fittings] + [p.Id for p in legs[:-1]]
+    closed = closed + [nipple.Id, flex.Id]
     if target.Id != sprinkler.Id:
         _link(pairs, target, sprinkler)
         closed.append(target.Id)
-    result = {"pairs": pairs, "closed": closed, "far": far,
-              "main_segments": main_segments, "main_diameter": main_diameter, "diameter": diameter,
+    result = dict(extra)
+    result.update({"pairs": pairs, "closed": closed, "diameter": diameter,
               "sized": [nipple.Id, flex.Id], "sprinkler_id": sprinkler.Id,
-              "sprinkler_origin": sprinkler_origin, "sprinkler_direction": sprinkler_direction,
-              "sprinkler_diameter": sprinkler_diameter,
-              "port_links": [(nipple.Id, inlet_id, anchor.Id), (nipple.Id, outlet_id, flex.Id)]}
+              "port_links": [(nipple.Id, inlet_id, anchor.Id), (nipple.Id, outlet_id, flex.Id)]})
     verify(doc, result)
     return result
 

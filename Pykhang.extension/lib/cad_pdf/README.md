@@ -2,10 +2,8 @@
 
 Ribbon: **Pykhang Manage > Manage > Xuất CAD/PDF**. Reload pyRevit after installation.
 
-This module adapts the recovered VieBIM CAD/PDF implementation supplied by the user.
-Only export/UI source is included. Runtime dependencies are the local Revit 2025 API,
-.NET 8 Windows Desktop, and the supplied ACadSharp 3.6.51 DLL. No VieBIM installation,
-font resources, settings, updater, or command entry point is loaded.
+Runtime dependencies are the local Revit 2025 API, .NET 8 Windows Desktop,
+and the supplied ACadSharp 3.6.51 DLL.
 
 `src/` contains editable C# source. Run `src/build.ps1` with .NET 8 SDK to rebuild.
 The pyRevit launcher uses the shared `settings_manager` under `cad_pdf_export`.

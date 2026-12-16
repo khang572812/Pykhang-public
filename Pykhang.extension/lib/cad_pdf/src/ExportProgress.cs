@@ -84,12 +84,12 @@ internal sealed class ExportProgress : Window
 
 	public static void Pump()
 	{
-		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0007: Expected O, but got Unknown
+
+
 		DispatcherFrame val = new DispatcherFrame();
 		Dispatcher.CurrentDispatcher.BeginInvoke((DispatcherPriority)4, (Delegate)(SendOrPostCallback)delegate(object o)
 		{
-			//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+
 			((DispatcherFrame)o).Continue = false;
 		}, (object)val);
 		Dispatcher.PushFrame(val);

@@ -3,9 +3,9 @@
 from __future__ import unicode_literals
 import os
 from pyrevit import revit, DB
+import pk_resources
 
-LIBRARY_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
-    'Pykhang.tab', 'GEN.panel', 'Support.pushbutton', 'family'))
+LIBRARY_DIR = pk_resources.HANGER_FAMILY_DIR
 
 # Only list a family under a service it is intended to support.  Accessory
 # parts such as the Chiller foam seats and the MultiSupport U-bolt are loaded

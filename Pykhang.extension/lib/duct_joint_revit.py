@@ -48,8 +48,14 @@ def snapshot(duct):
     return result
 
 
-def endpoint_code(doc, duct, point, specs, matrix, kind, ei):
+def endpoint_code(doc, duct, point, specs, matrix, kind, ei, group=None):
     connectors = [c for c in ends(duct) if c.Origin.DistanceTo(point) < mm_to_feet(.01)]
+    if len(connectors) > 1 and len(set(str(c.Shape) for c in connectors)) == 1:
+        # Families with a duplicate connector at the same face (M_Rectangular Transition
+        # (TDC Flanged)): use the one that is connected to a duct or fitting.
+        linked = [c for c in connectors if any(r.Owner.Id != duct.Id and isinstance(
+            r.Owner, (DB.Mechanical.Duct, DB.FamilyInstance)) for r in c.AllRefs)]
+        connectors = (linked or connectors)[:1]
     if len(connectors) != 1:
         raise ValueError('Không xác định duy nhất đầu ống.')
     connector = connectors[0]
@@ -61,8 +67,11 @@ def endpoint_code(doc, duct, point, specs, matrix, kind, ei):
             # A transition has different per-port specifications. Never assign
             # one whole-family joint code to all its unequal connectors.
             ports = ends(owner)
-            uniform = len(ports) == 2 and all(c.Shape == DB.ConnectorProfileType.Rectangular for c in ports)
-            uniform = uniform and abs(ports[0].Width-ports[1].Width)<1e-7 and abs(ports[0].Height-ports[1].Height)<1e-7
+            if len(ports) == 2 and all(c.Shape == DB.ConnectorProfileType.Round for c in ports):
+                uniform = abs(ports[0].Radius-ports[1].Radius) < 1e-7
+            else:
+                uniform = len(ports) == 2 and all(c.Shape == DB.ConnectorProfileType.Rectangular for c in ports)
+                uniform = uniform and abs(ports[0].Width-ports[1].Width)<1e-7 and abs(ports[0].Height-ports[1].Height)<1e-7
             if uniform:
                 label = type_label(owner.Symbol)
                 for row in matrix['mappings']:
@@ -75,8 +84,11 @@ def endpoint_code(doc, duct, point, specs, matrix, kind, ei):
         if len(set(mapped)) != 1:
             raise ValueError('Đầu nối khớp nhiều mã Family; kiểm tra ánh xạ.')
         return mapped[0], 'Family/Type hiện hữu'
+    if connector.Shape != DB.ConnectorProfileType.Rectangular:
+        # Round ducts have no band table yet; leave the joint for the workshop to read.
+        return '', 'Đầu tròn: chưa có quy cách ống tròn'
     size = feet_to_mm(max(connector.Width, connector.Height))
-    return rules.specification(specs, size, kind, ei)['code'], 'Quy cách tại Connector W={:.1f}'.format(size)
+    return rules.specification(specs, size, kind, ei, group)['code'], 'Quy cách tại Connector W={:.1f}'.format(size)
 
 
 def measure_span(doc, duct, mapping):
@@ -156,17 +168,29 @@ def build(doc, duct, item, options, specs):
         raise ValueError('Ma trận bích hiện áp dụng ống chữ nhật; cấu hình cũ vẫn dùng được cho ống tròn.')
     kind = options.get('fabrication_kind','ordinary')
     ei = options.get('fabrication_ei','') if kind == 'fire' else ''
-    if options.get('stock', True) and duct_type_rules.enabled(specs):
+    group = None
+    if duct_type_rules.enabled(specs):
+        # The Duct Type's spec group decides the kind and the bands, whatever the dialog says.
         context = duct_type_revit.context(doc, duct, specs)
+        group = context['group']
         kind = context['kind']
         if kind == 'ordinary':
             ei = ''
-        elif context['ei_override']:
-            ei = context['ei_override']
-        elif ei not in context['allowed_ei']:
-            raise ValueError('Duct Type còn gộp nhiều cấp EI; hãy chọn EI đúng cho phạm vi chia.')
-    spec = rules.specification(specs, item['size_mm'], kind, ei)
+        else:
+            # Same EI as Auto Insulation and the order: the group's only level or the fire
+            # wrapping rule of the System Type; the dialog choice is the last resort.
+            ei = duct_type_revit.fire_ei(doc, duct, specs, context) or ei
+            if ei not in context['allowed_ei']:
+                raise ValueError('Ống chống cháy {}: chưa xác định được EI ({}). Thêm dòng bọc chống cháy cho '
+                                 'System Type này ở MEP Setting → Bọc, hoặc chọn EI đúng trong hộp thoại.'.format(
+                                     context['duct_type_name'], ', '.join(context['allowed_ei'])))
+    spec = rules.specification(specs, item['size_mm'], kind, ei, group)
     internal = spec['code']
+    type_warning = ''
+    if group is not None:
+        import duct_spec_groups
+        type_warning = duct_spec_groups.joint_warning(specs, context['duct_type_unique_id'],
+                                                      context['duct_type_name'], internal)
     mappings = [r for r in matrix['mappings'] if r['code'] == internal]
     if len(mappings) != 1:
         raise ValueError('Thiếu ánh xạ Family/Type cho {}.'.format(internal))
@@ -174,8 +198,8 @@ def build(doc, duct, item, options, specs):
     symbol = symbol_for(doc, mapping.get('family_type',''))
     if mapping.get('auto_span') or mapping.get('span_mm') is None:
         mapping['span_mm'] = measure_span(doc, duct, mapping)
-    a, a_source = endpoint_code(doc,duct,item['start'],specs,matrix,kind,ei)
-    b, b_source = endpoint_code(doc,duct,item['end'],specs,matrix,kind,ei)
+    a, a_source = endpoint_code(doc,duct,item['start'],specs,matrix,kind,ei,group)
+    b, b_source = endpoint_code(doc,duct,item['end'],specs,matrix,kind,ei,group)
     if options.get('stock', True):
         mapping['symbol_uid'] = symbol.UniqueId
         stock = duct_stock_planner.plan(item['total_mm'], matrix, a, b, internal,
@@ -194,7 +218,7 @@ def build(doc, duct, item, options, specs):
                 standard_length_mm=max(p['max_mm'] for p in pieces), min_remainder_mm=min(p['min_mm'] for p in pieces),
                 joint_type='{} → {} → {}'.format(a,internal,b), source='Dự án / '+version,
                 endpoint_sources=[a_source,b_source], fabrication_kind=kind, fabrication_ei=ei,
-                sheet_mm=spec['thickness_mm'])
+                sheet_mm=spec['thickness_mm'], warning=type_warning)
     return item
 
 

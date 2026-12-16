@@ -90,9 +90,6 @@ def layout_hvac_panel():
 
             return None
 
-        # Flagship Tool (WPF Window)
-        btn_bypass = resolve_command_item("DuctBypass")
-
         # Cot 1: Chia dot & phu kien
         btn_split  = resolve_command_item("SplitDuct")
         btn_remove = resolve_command_item("RemoveSplit")
@@ -110,7 +107,6 @@ def layout_hvac_panel():
 
         # Pre-clear validation: verify all required surviving HVAC commands
         required_surviving = [
-            ("DuctBypass", btn_bypass),
             ("SplitDuct", btn_split),
             ("RemoveSplit", btn_remove),
             ("FlipTakeoff", btn_flip),
@@ -129,7 +125,7 @@ def layout_hvac_panel():
             )
             return
 
-        managed_items = {b for b in [btn_bypass, btn_split, btn_remove, btn_flip, btn_mconn, btn_tap, btn_trans, btn_at_flex, btn_fcu, btn_fan] if b}
+        managed_items = {b for b in [btn_split, btn_remove, btn_flip, btn_mconn, btn_tap, btn_trans, btn_at_flex, btn_fcu, btn_fan] if b}
         obsolete_tokens = {"ductsize", "fan", "fantest", "trapdrain", "canvasequipment", "connectairbox", "ventdrain"}
 
         def is_obsolete(it):
@@ -225,10 +221,6 @@ def layout_hvac_panel():
             btn_fan.ToolTip = "Dat Quat len ong gio va tu dong gan Canvas 2 dau (Tuy chon: Dong tam / Bang dinh / Bang day)"
             compact_style(btn_fan, fan_icon_path)
 
-        if btn_bypass:
-            btn_bypass.Text = "Duct\nBypass"
-            btn_bypass.Size = RibbonItemSize.Large
-
         standard_btns = [btn_split, btn_remove, btn_flip, btn_mconn, btn_tap, btn_trans, btn_at_flex, btn_fcu, btn_fan]
         for b in standard_btns:
             if b:
@@ -248,9 +240,10 @@ def layout_hvac_panel():
 
         hvac_panel.Source.Items.Clear()
 
-        # Nut lon: Duct Bypass (WPF)
-        if btn_bypass:
-            safe_add(hvac_panel.Source, btn_bypass)
+        # Nut lon (Duct From CAD, ...) dung dau; MEP Bypass da chuyen sang panel Modify
+        for extra in extra_items:
+            safe_add(hvac_panel.Source, extra)
+        if extra_items:
             safe_add(hvac_panel.Source, RibbonSeparator())
 
         # Cot 1 (3 hang): Split Duct, Remove Split, Flip Takeoff
@@ -291,10 +284,6 @@ def layout_hvac_panel():
                 if row3.Items.Count > 0: safe_add(row3, RibbonRowBreak())
                 safe_add(row3, btn_fan)
             safe_add(hvac_panel.Source, row3)
-
-        # Extra preserved items / containers (R3)
-        for extra in extra_items:
-            safe_add(hvac_panel.Source, extra)
 
     except Exception as ex:
         if hvac_panel and original_tree:
@@ -405,103 +394,19 @@ def layout_pykhangmanage_tab():
         pass
 
 
-def layout_compact_panels():
-    import clr
-    clr.AddReference("AdWindows")
-    from Autodesk.Windows import ComponentManager, RibbonRowPanel, RibbonRowBreak, RibbonItemSize
-    from System.Windows.Controls import Orientation
-    from pyrevit import script
-
-    ribbon = ComponentManager.Ribbon
-    tab = next((t for t in ribbon.Tabs if t.Title == "Pykhang"), None) if ribbon else None
-    if tab is None:
-        return
-    groups_by_panel = {
-        "GEN": (("Support", "MultiSupport"), ("CutGap", "HorizonGaps", "Bloom")),
-        "Modify": (("Align3D", "AlignBranch"), ("RotateCW45", "RotateCCW45")),
-        "PLUMBING": (("ConnectBranch", "ConnectAxis", "ConnectPipe"),
-                     ("PipeAccessory", "CreateCleanOut", "SprinklerFlex")),
-    }
-
-    def token(item):
-        return (getattr(item, "Id", "") or "").split("%")[-1]
-
-    for panel in tab.Panels:
-        groups = groups_by_panel.get(panel.Source.Title)
-        if groups is None:
-            continue
-        source = panel.Source
-        original = list(source.Items)
-        wanted = set(name for group in groups for name in group)
-        old_rows = []
-        flat = []
-        for item in original:
-            children = list(item.Items) if isinstance(item, RibbonRowPanel) else []
-            if any(token(child) in wanted for child in children):
-                old_rows.append((item, children))
-                flat.extend(child for child in children
-                            if child.GetType().Name not in ("RibbonRowBreak", "RibbonSeparator")
-                            and getattr(child, "IsVisible", True))
-            else:
-                flat.append(item)
-        commands = dict((token(item), item) for item in flat
-                        if token(item) in wanted and getattr(item, "IsVisible", True))
-        missing = wanted.difference(commands)
-        if missing:
-            script.get_logger().warning("Compact %s layout skipped; missing: %s",
-                                        source.Title, ", ".join(sorted(missing)))
-            continue
-        styles = [(item, item.Size, item.Text, item.ShowText, item.ShowImage, item.Image, item.Orientation)
-                  for item in commands.values()]
-        created = []
+def register_reeme_routes():
+    """«reeme» Routes API for REEME BIM VIEW «Gửi thẳng vào Revit» (lib/reeme_routes_api.py)."""
+    try:
+        import reeme_routes_api  # noqa: F401  (registers the routes on import)
+    except Exception as error:
         try:
-            # Detach old stack children before reparenting them into new stacks.
-            source.Items.Clear()
-            for row, children in old_rows:
-                row.Items.Clear()
-            for item in commands.values():
-                item.Size = RibbonItemSize.Standard
-                item.Orientation = Orientation.Horizontal
-                item.ShowText = True
-                item.ShowImage = True
-                item.Text = (item.Text or "").replace("\r", "").replace("\n", " ").replace("\\n", " ")
-                if item.Image is None:
-                    item.Image = item.LargeImage
-            added = set()
-            for item in flat:
-                name = token(item)
-                if name not in wanted:
-                    source.Items.Add(item)
-                    continue
-                group = next(group for group in groups if name in group)
-                if group in added:
-                    continue
-                row = RibbonRowPanel()
-                created.append(row)
-                for index, member in enumerate(group):
-                    if index:
-                        row.Items.Add(RibbonRowBreak())
-                    row.Items.Add(commands[member])
-                source.Items.Add(row)
-                added.add(group)
+            from pyrevit import script
+            script.get_logger().warning("REEME routes không nạp được: {0}".format(error))
         except Exception:
-            script.get_logger().exception("Compact %s layout failed; restoring original items.", source.Title)
-            for row in created:
-                row.Items.Clear()
-            source.Items.Clear()
-            for row, children in old_rows:
-                row.Items.Clear()
-                for child in children:
-                    row.Items.Add(child)
-            for item, size, text, show_text, show_image, image, orientation in styles:
-                item.Size, item.Text = size, text
-                item.ShowText, item.ShowImage, item.Image = show_text, show_image, image
-                item.Orientation = orientation
-            for item in original:
-                source.Items.Add(item)
+            pass
 
 
 if __name__ == "__main__" or __name__ == "__builtin__":
     layout_hvac_panel()
     layout_pykhangmanage_tab()
-    layout_compact_panels()
+    register_reeme_routes()

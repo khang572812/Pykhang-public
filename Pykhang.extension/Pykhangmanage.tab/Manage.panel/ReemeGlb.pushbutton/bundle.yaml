@@ -1,0 +1,9 @@
+title: "Xuất\nREEME"
+tooltip: >-
+  Xuất view 3D đang mở sang GLB nén cho REEME BIM VIEW. Chỉ lấy những gì view hiển thị
+  (Section Box, ẩn/hiện). Màu theo view: override, View Filter, màu nét hệ thống (Hidden Line)
+  hoặc vật liệu. Ghi UniqueId, tầng, Type, hệ. Shift+Click để đổi thư mục lưu. Chỉ đọc model.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025
+max_revit_version: 2025

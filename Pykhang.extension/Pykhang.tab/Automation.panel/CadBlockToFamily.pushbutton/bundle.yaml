@@ -1,0 +1,3 @@
+title: "CAD Block\nto Family"
+tooltip: "Đặt Family Revit tại vị trí các Block trong CAD Link: chọn block theo tên/layer, mỗi block chọn Family : Type riêng trên dòng của nó, xoay/lật theo block. Đặt theo Level + cao độ hoặc lên mặt host (family Face-based). Vị trí đã có cùng family sẽ bỏ qua."
+author: "Pykhang"

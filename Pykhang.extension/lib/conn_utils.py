@@ -8,6 +8,7 @@ import math
 from pyrevit import revit, DB
 from Autodesk.Revit import UI
 from Autodesk.Revit.Exceptions import OperationCanceledException
+import failure_log
 
 
 class MepSelectionFilter(UI.Selection.ISelectionFilter):
@@ -823,6 +824,7 @@ def run_guarded_tx(
             forms_mod.alert("Lỗi nghiêm trọng: {}".format(uex), title=alert_title or tx_name)
         raise RuntimeError(str(uex))
     except Exception as ex:
+        revit_says = failure_log.error_suffix(warning_preprocessor)
         if use_native_tg and (t is not None or tg is not None):
             outcome, notes = finish_tx_handles(t, tg=tg, db_mod=db_ref)
             if outcome == "unresolved":
@@ -833,7 +835,7 @@ def run_guarded_tx(
                     forms_mod.alert("Lỗi nghiêm trọng: {}".format(msg), title=alert_title or tx_name)
                 raise RuntimeError(msg)
         if logger is not None:
-            logger.error("Loi {}: {}".format(tx_name, ex))
+            logger.error(u"Loi {}: {}{}".format(tx_name, ex, revit_says))
         if forms_mod is not None:
-            forms_mod.alert("Lỗi: {}".format(ex), title=alert_title or tx_name)
+            forms_mod.alert(u"Lỗi: {}{}".format(ex, revit_says), title=alert_title or tx_name)
         return False

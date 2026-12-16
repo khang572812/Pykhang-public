@@ -8,8 +8,12 @@ from pyrevit import DB, UI, forms, script
 from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipeType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
+from System.Windows.Controls import TextBox
+
 import conn_utils as cu
 import pk_styles
+import pipe_connect_picker
+import pipe_connect_scenes
 import settings_manager
 import sprinkler_flex_rules as rules
 import sprinkler_flex_runner as runner
@@ -18,12 +22,13 @@ from pick_loop import run_until_cancel
 
 TITLES = {1: "1 · Kép đứng trên ống chính", 2: "2 · Nhánh cứng + kép đứng",
           3: "3 · Đoạn đứng + kép ngang"}
-ROUTES = {1: "Giữa ống: tê lên; click trong 100 mm từ đầu hở: co lên → kép đứng → ống mềm → đầu phun",
+ROUTES = {1: "Giữa ống: tê lên; click trong 100 mm từ đầu hở: co lên; click vào co có đầu hở hoặc ống đứng có đầu hở: (co ngang →) kép theo hướng đầu hở → ống mềm → đầu phun",
           2: "Ống chính → tê lên → đứng H → co → ngang A → co lên → kép → ống mềm → đầu phun",
           3: "Ống chính → tê lên → đứng H → co ra ngang → kép → ống mềm → đầu phun"}
 DEFAULTS = {"diameter_mm": 25.0, "rise_mm": 300.0, "branch_mm": 300.0,
             "arch_mm": 200.0, "flex_name": "", "nipple_name": "",
             "batch": False, "radius_mm": 2000.0}
+MODE_KEY = "sprinkler_flex_mode"
 
 
 def _name(element):
@@ -32,15 +37,19 @@ def _name(element):
 
 
 class OptionsWindow(forms.WPFWindow):
-    def __init__(self, doc, mode):
+    def __init__(self, doc, mode=None):
         forms.WPFWindow.__init__(self, os.path.join(os.path.dirname(__file__), "SprinklerFlexWindow.xaml"))
         pk_styles.apply(self)
         self.options = None
+        if mode not in (1, 2, 3):
+            mode = int(settings_manager.load_settings(MODE_KEY, {"mode": 1}).get("mode", 1) or 1)
+            mode = mode if mode in (1, 2, 3) else 1
         self.mode = mode
         self.key = "sprinkler_flex_{}".format(mode)
         self.saved = settings_manager.load_settings(self.key, DEFAULTS)
-        self.txt_title.Text = "Ống mềm PCCC · " + TITLES[mode]
-        self.txt_route.Text = ROUTES[mode]
+        self.view = pipe_connect_picker.SceneView(self.cvUnder, self.vpScene, self.cvScene)
+        self.tiles = pipe_connect_picker.make_tiles(
+            self, self.gridTypes, pipe_connect_scenes.SPRINKLER_OPTIONS, "FlexMode", self.on_mode)
         self.flexes = sorted([(_name(t), t.Id) for t in
                               DB.FilteredElementCollector(doc).OfClass(FlexPipeType)], key=lambda p: p[0])
         self.nipples = sorted([("{} : {}".format(t.Family.Name, _name(t)), t.Id) for t in
@@ -51,12 +60,63 @@ class OptionsWindow(forms.WPFWindow):
         if not preferred:
             preferred = next((name for name, eid in self.nipples if "kép" in name.lower()), "")
         self._fill(self.cb_nipple, self.nipples, preferred)
+        self._load_mode(mode)
+        for name in ("diameter", "rise", "branch", "arch"):
+            getattr(self, "tb_" + name).TextChanged += self.on_value_changed
+        self.tiles[mode - 1].IsChecked = True
+        self.KeyDown += self.on_key_down
+
+    def _load_mode(self, mode):
+        self._loading = True
+        try:
+            self._apply_mode(mode)
+        finally:
+            self._loading = False
+        self.update_preview()
+
+    def _apply_mode(self, mode):
+        self.mode = mode
+        self.key = "sprinkler_flex_{}".format(mode)
+        self.saved = settings_manager.load_settings(self.key, DEFAULTS)
+        self.txt_title.Text = "Ống mềm PCCC · " + TITLES[mode]
+        self.txt_route.Text = ROUTES[mode]
         for name in ("diameter", "rise", "branch", "arch"):
             getattr(self, "tb_" + name).Text = str(self.saved[name + "_mm"])
         self.tb_rise.IsEnabled = self.lbl_rise.IsEnabled = mode != 1
         self.tb_branch.IsEnabled = self.lbl_branch.IsEnabled = mode == 2
         self.ck_batch.IsChecked = bool(self.saved["batch"])
         self.tb_radius.Text = str(self.saved["radius_mm"])
+
+    def _number(self, box, default):
+        try:
+            return float(box.Text.strip())
+        except (ValueError, AttributeError):
+            return default
+
+    def update_preview(self):
+        values = (self.mode, self._number(self.tb_rise, 300.0), self._number(self.tb_branch, 300.0),
+                  self._number(self.tb_arch, 200.0), self._number(self.tb_diameter, 25.0))
+        try:
+            self.view.show(pipe_connect_scenes.sprinkler_option(*values), values)
+        except Exception as exc:
+            script.get_logger().debug("Sprinkler preview: %s", exc)
+
+    def on_mode(self, sender, event):
+        mode = int(sender.Tag) + 1
+        if mode != self.mode:
+            self._load_mode(mode)
+
+    def on_value_changed(self, sender, event):
+        if not getattr(self, "_loading", False):
+            self.update_preview()
+
+    def on_key_down(self, sender, event):
+        if isinstance(event.OriginalSource, TextBox):
+            return
+        i = pipe_connect_picker.digit_index(event.Key, len(self.tiles))
+        if i is not None:
+            self.tiles[i].IsChecked = True
+            event.Handled = True
 
     def _fill(self, combo, choices, saved):
         for label, eid in choices:
@@ -85,6 +145,7 @@ class OptionsWindow(forms.WPFWindow):
             data["flex_name"], flex_id = self.flexes[self.cb_flex.SelectedIndex]
             data["nipple_name"], nipple_id = self.nipples[self.cb_nipple.SelectedIndex]
             settings_manager.save_settings(self.key, data)
+            settings_manager.save_settings(MODE_KEY, {"mode": self.mode})
             data.update(flex_id=flex_id, nipple_id=nipple_id)
             self.options = data
             self.Close()
@@ -101,8 +162,11 @@ class SprinklerFilter(UI.Selection.ISelectionFilter):
 
 
 class PipeFilter(UI.Selection.ISelectionFilter):
+    def __init__(self, allow_fitting=False):
+        self.allow_fitting = allow_fitting
+
     def AllowElement(self, elem):
-        return isinstance(elem, Pipe)
+        return isinstance(elem, Pipe) or (self.allow_fitting and runner.is_open_fitting(elem))
 
     def AllowReference(self, reference, point):
         return False
@@ -143,7 +207,7 @@ def _run_batch(uidoc, mode, options):
         sum(r["status"] == "Lỗi" for r in rows), result["remaining"]), title="Ống mềm PCCC")
 
 
-def run(uidoc, mode):
+def run(uidoc, mode=None):
     doc = uidoc.Document
     if doc.IsFamilyDocument or doc.IsReadOnly:
         forms.alert("Mở model dự án có thể chỉnh sửa để nối ống mềm PCCC.")
@@ -152,6 +216,7 @@ def run(uidoc, mode):
     win.ShowDialog()
     if win.options is None:
         return
+    mode = win.mode
     if win.options["batch"]:
         _run_batch(uidoc, mode, win.options)
         return
@@ -159,8 +224,9 @@ def run(uidoc, mode):
     def pick():
         sprinkler_ref = uidoc.Selection.PickObject(UI.Selection.ObjectType.Element, SprinklerFilter(),
                                                   "Chọn đầu phun cần nối — ESC kết thúc")
-        main_ref = uidoc.Selection.PickObject(UI.Selection.ObjectType.Element, PipeFilter(),
-                                             "Click vị trí lấy nhánh trên ống chính — ESC kết thúc")
+        main_ref = uidoc.Selection.PickObject(UI.Selection.ObjectType.Element, PipeFilter(mode == 1),
+                                             "Click vị trí lấy nhánh trên ống chính" +
+                                             (" hoặc chọn co có đầu hở" if mode == 1 else "") + " — ESC kết thúc")
         return sprinkler_ref.ElementId, main_ref.ElementId, main_ref.GlobalPoint
 
     def connect(picked):

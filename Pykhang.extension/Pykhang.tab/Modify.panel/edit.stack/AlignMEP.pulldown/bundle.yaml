@@ -1,0 +1,6 @@
+title: "Align"
+tooltip: "Căn nhánh MEP về giao với trục tuyến chính trong 3D: Align in 3D, Align Branch."
+author: "Pykhang"
+layout:
+  - Align3D
+  - AlignBranch

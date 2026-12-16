@@ -1,0 +1,148 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Kiểm tra tên"
+        Width="1180" Height="740" MinWidth="960" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9"
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Background="#181825" CornerRadius="7,7,0,0" MouseLeftButtonDown="header_drag">
+                <Grid Margin="14,0,4,0">
+                    <TextBlock Text="PYKHANG · Kiểm tra &amp; đổi tên theo quy tắc dự án" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    <Button Content="×" HorizontalAlignment="Right"
+                            Style="{DynamicResource HeaderCloseButtonStyle}" Click="close_click"/>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Background="#252538" BorderBrush="#313346" BorderThickness="1" CornerRadius="6"
+                    Margin="16,12,16,8" Padding="12,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="lbl_rules" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                        <TextBlock x:Name="lbl_source" Foreground="#94A3B8" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Thiết lập quy tắc..." Height="28" Padding="12,0" Margin="0,0,8,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="rules_click"/>
+                        <Button Content="Quét lại" Height="28" Padding="12,0" Margin="0,0,8,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="rescan_click"/>
+                        <Button Content="Xuất Excel..." Height="28" Padding="12,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="export_click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="2" Margin="16,0,16,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="230"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <DataGrid x:Name="dg_kinds" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                          SelectionMode="Single" HeadersVisibility="Column" SelectionChanged="kind_selected"
+                          Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D"
+                          AlternatingRowBackground="#252538" BorderBrush="#313346" BorderThickness="1"
+                          HorizontalGridLinesBrush="#2B2D3C" VerticalGridLinesBrush="#2B2D3C"
+                          RowHeight="28" ColumnHeaderHeight="30">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Loại" Binding="{Binding Label}" Width="*"/>
+                        <DataGridTextColumn Header="Sai / tổng" Binding="{Binding Summary}" Width="90"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Tìm" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#E2E8F0"/>
+                        <TextBox x:Name="tb_search" Grid.Column="1" Height="24" Style="{DynamicResource DarkTextBox}"/>
+                        <CheckBox x:Name="cb_bad_only" Grid.Column="2" Content="Chỉ hiện tên sai" IsChecked="True"
+                                  Margin="14,0,0,0" VerticalAlignment="Center" Foreground="#E2E8F0"
+                                  Checked="filter_changed" Unchecked="filter_changed"/>
+                    </Grid>
+                    <DataGrid x:Name="dg_names" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                              SelectionMode="Extended" HeadersVisibility="Column"
+                              Background="#181825" Foreground="#F8FAFC" RowBackground="#1E1E2D"
+                              AlternatingRowBackground="#252538" BorderBrush="#313346" BorderThickness="1"
+                              HorizontalGridLinesBrush="#2B2D3C" VerticalGridLinesBrush="#2B2D3C"
+                              RowHeight="26" ColumnHeaderHeight="30">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Tích" Binding="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
+                            <DataGridTextColumn Header="Nhóm" Binding="{Binding Group}" IsReadOnly="True" Width="120"/>
+                            <DataGridTextColumn Header="Tên hiện tại" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
+                            <DataGridTextColumn Header="Lỗi" Binding="{Binding Issues}" IsReadOnly="True" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="ToolTip" Value="{Binding Issues}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Tên mới (bấm đúp để sửa)" Binding="{Binding NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="Kiểm tên mới (rê chuột xem đủ)" Binding="{Binding NewCheck}" IsReadOnly="True" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="ToolTip" Value="{Binding NewCheck}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                        <Button Content="Tích hết" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="check_all_click"/>
+                        <Button Content="Bỏ tích" Height="28" Padding="10,0" Margin="0,0,14,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="uncheck_all_click"/>
+                        <Button Content="Gợi ý tên mới cho dòng đã tích" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                ToolTip="Bỏ từ cấm (Copy, Bản sao...), thêm mã loại view / group, sửa kiểu chữ."
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="suggest_click"/>
+                        <Button Content="Kiểm tên mới" Height="28" Padding="10,0" Margin="0,0,14,0"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="recheck_click"/>
+                        <Button Content="Đổi tên các dòng đã tích" Height="28" Padding="12,0"
+                                Style="{DynamicResource PrimaryButtonStyle}" Click="rename_click"/>
+                    </WrapPanel>
+                </Grid>
+            </Grid>
+
+            <Border Grid.Row="3" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,8">
+                <Grid>
+                    <TextBlock x:Name="lbl_status" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Margin="0,0,100,0"/>
+                    <Button Content="Đóng" Width="84" HorizontalAlignment="Right" IsCancel="True"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="close_click"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

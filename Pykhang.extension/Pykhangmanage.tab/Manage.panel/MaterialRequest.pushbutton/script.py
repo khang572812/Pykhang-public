@@ -29,9 +29,10 @@ XAML = os.path.join(os.path.dirname(__file__), "MaterialRequest.xaml")
 logger = script.get_logger()
 
 SYSTEM_KEYS = [
-    ("chiller", "1. Hệ thống Chiller (Mẫu: cung cấp vật tư chiller.xlsx)", "CHW"),
-    ("plumbing", "2. Hệ thống Cấp thoát nước (Mẫu: Cung cấp vật tư cấp thoát nước.xlsx)", "PL"),
-    ("fire_protection", "3. Hệ thống Chữa cháy (Mẫu: Ống thép & phụ kiện chữa cháy.xlsx)", "FP")
+    ("chiller", "1. Hệ thống Chiller (Mẫu: material_request_chiller.xlsx)", "CHW"),
+    ("water_supply", "2. Hệ thống Cấp nước (Mẫu: material_request_plumbing.xlsx)", "PW"),
+    ("drainage", "3. Hệ thống Thoát nước (Mẫu: material_request_plumbing.xlsx)", "PD"),
+    ("fire_protection", "4. Hệ thống Chữa cháy (Mẫu: material_request_fire_protection.xlsx)", "FP")
 ]
 
 

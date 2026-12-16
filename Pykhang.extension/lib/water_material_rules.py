@@ -20,15 +20,32 @@ else:
     string_types = (str,)
 
 SYSTEM_CHILLER = "chiller"
-SYSTEM_PLUMBING = "plumbing"
+SYSTEM_PLUMBING = "plumbing"  # legacy key, split into water_supply + drainage
+SYSTEM_WATER_SUPPLY = "water_supply"
+SYSTEM_DRAINAGE = "drainage"
 SYSTEM_FIRE = "fire_protection"
 
-SYSTEM_KEYS = [SYSTEM_CHILLER, SYSTEM_PLUMBING, SYSTEM_FIRE]
+SYSTEM_KEYS = [SYSTEM_CHILLER, SYSTEM_WATER_SUPPLY, SYSTEM_DRAINAGE, SYSTEM_FIRE]
 
 SYSTEM_DISPLAY_NAMES = {
     SYSTEM_CHILLER: "Chiller",
-    SYSTEM_PLUMBING: "Cấp thoát nước",
+    SYSTEM_WATER_SUPPLY: "Cấp nước",
+    SYSTEM_DRAINAGE: "Thoát nước",
     SYSTEM_FIRE: "Chữa cháy"
+}
+
+# Build conventions read by the Automation pipe tools (slope %, wye instead of tee).
+DEFAULT_BUILD = {
+    SYSTEM_CHILLER: {"slope_pct": 0.0, "use_wye": False},
+    SYSTEM_WATER_SUPPLY: {"slope_pct": 0.0, "use_wye": False},
+    SYSTEM_DRAINAGE: {"slope_pct": 1.0, "use_wye": True},
+    SYSTEM_FIRE: {"slope_pct": 0.0, "use_wye": False},
+}
+
+# Catalog split of the legacy CTN list by material family.
+_PLUMBING_MATERIALS = {
+    SYSTEM_WATER_SUPPLY: ("PPR", "HDPE"),
+    SYSTEM_DRAINAGE: ("UPVC", "U.PVC", "PVC"),
 }
 
 WATER_PROJECT_GUID = "7b4f5391-2365-4f18-a6d1-42289fce3b92"
@@ -209,6 +226,10 @@ def default_water_system_config(system_key):
             "requisitions": []
         }
 
+    elif system_key in (SYSTEM_WATER_SUPPLY, SYSTEM_DRAINAGE):
+        return _split_plumbing_system(default_water_system_config(SYSTEM_PLUMBING), system_key,
+                                      filter_catalog=True)
+
     elif system_key == SYSTEM_PLUMBING:
         return {
             "system_key": SYSTEM_PLUMBING,
@@ -340,12 +361,71 @@ def default_water_system_config(system_key):
     return {}
 
 
+def _split_plumbing_system(plumbing, system_key, filter_catalog=False):
+    """Copy a legacy CTN config into the Cấp nước or Thoát nước system."""
+    result = copy.deepcopy(plumbing) if isinstance(plumbing, dict) else {}
+    result["system_key"] = system_key
+    result["display_name"] = SYSTEM_DISPLAY_NAMES[system_key]
+    if filter_catalog and isinstance(result.get("catalog_items"), list):
+        wanted = _PLUMBING_MATERIALS[system_key]
+        result["catalog_items"] = [
+            item for item in result["catalog_items"]
+            if isinstance(item, dict) and _clean_str(item.get("material")).upper() in wanted
+        ]
+    return result
+
+
+def split_legacy_plumbing(water_systems):
+    """Replace a legacy 'plumbing' system by water_supply + drainage (in place)."""
+    if not isinstance(water_systems, dict) or SYSTEM_PLUMBING not in water_systems:
+        return water_systems
+    legacy = water_systems.pop(SYSTEM_PLUMBING)
+    if isinstance(legacy, dict):
+        for key in (SYSTEM_WATER_SUPPLY, SYSTEM_DRAINAGE):
+            if not isinstance(water_systems.get(key), dict):
+                water_systems[key] = _split_plumbing_system(legacy, key)
+    return water_systems
+
+
+def build_conventions(system_config, system_key):
+    """slope_pct / use_wye of a water system, falling back to DEFAULT_BUILD."""
+    result = dict(DEFAULT_BUILD.get(system_key, {"slope_pct": 0.0, "use_wye": False}))
+    stored = system_config.get("build") if isinstance(system_config, dict) else None
+    if isinstance(stored, dict):
+        slope = _clean_num(stored.get("slope_pct"))
+        if slope is not None:
+            result["slope_pct"] = slope
+        if "use_wye" in stored:
+            result["use_wye"] = bool(stored.get("use_wye"))
+    return result
+
+
+def system_type_names(system_config):
+    """Piping System Type names assigned to this water system (classification step)."""
+    rows = system_config.get("system_types") if isinstance(system_config, dict) else None
+    return [_clean_str(r.get("system_type_name")) for r in rows or [] if isinstance(r, dict) and r.get("system_type_name")]
+
+
+def system_for_system_type(water_systems, unique_id="", name=""):
+    """Water system key that the leader assigned this Piping System Type to, or None."""
+    for key in SYSTEM_KEYS:
+        system = water_systems.get(key) if isinstance(water_systems, dict) else None
+        for row in (system or {}).get("system_types") or []:
+            if not isinstance(row, dict):
+                continue
+            uid = _clean_str(row.get("system_type_unique_id"))
+            if (uid and uid == unique_id) or (not uid and name and _clean_str(row.get("system_type_name")) == name):
+                return key
+    return None
+
+
 def default_water_config():
     """Tạo dict cấu hình đầy đủ cho cả 3 hệ thống nước."""
     return {
         "schema_version": 1,
         SYSTEM_CHILLER: default_water_system_config(SYSTEM_CHILLER),
-        SYSTEM_PLUMBING: default_water_system_config(SYSTEM_PLUMBING),
+        SYSTEM_WATER_SUPPLY: default_water_system_config(SYSTEM_WATER_SUPPLY),
+        SYSTEM_DRAINAGE: default_water_system_config(SYSTEM_DRAINAGE),
         SYSTEM_FIRE: default_water_system_config(SYSTEM_FIRE),
     }
 
@@ -403,7 +483,8 @@ def migrate_legacy_settings(cfg):
 
         cfg["water_systems"] = water_systems
     else:
-        # Đảm bảo đủ 3 hệ thống
+        split_legacy_plumbing(water_systems)
+        # Đảm bảo đủ các hệ thống
         for sys_k in SYSTEM_KEYS:
             if sys_k not in water_systems or not isinstance(water_systems[sys_k], dict):
                 water_systems[sys_k] = default_water_system_config(sys_k)
@@ -661,10 +742,13 @@ def overlay(doc, cfg):
     if stored is not None and isinstance(stored, dict):
         stored_ws = stored.get("water_systems") if "water_systems" in stored else stored
         if isinstance(stored_ws, dict):
+            split_legacy_plumbing(stored_ws)
             for k in SYSTEM_KEYS:
                 if k in stored_ws and isinstance(stored_ws[k], dict):
                     # Overlay cấu hình quy cách và danh sách requisitions riêng của model này
                     ws[k] = copy.deepcopy(stored_ws[k])
+            # Piping System Types the leader marked "Không thuộc" (MEP Setting classification step)
+            ws["excluded_system_types"] = copy.deepcopy(stored_ws.get("excluded_system_types") or [])
             cfg["water_systems"] = ws
             cfg = populate_legacy_keys_from_water(cfg)
     else:
@@ -676,6 +760,7 @@ def overlay(doc, cfg):
                 ws[k]["requisition_defaults"] = copy.deepcopy(default_sys.get("requisition_defaults", {}))
                 ws[k]["requisitions"] = []
                 ws[k].pop("staff", None)
+        ws.pop("excluded_system_types", None)
         cfg["water_systems"] = ws
         cfg = populate_legacy_keys_from_water(cfg)
 
@@ -696,10 +781,12 @@ def sanitize_water_for_machine_settings(cfg):
     target_dicts.append(cleaned)
 
     for d in target_dicts:
+        d.pop("excluded_system_types", None)
         for k in SYSTEM_KEYS:
             if k in d and isinstance(d[k], dict):
                 sys_dict = d[k]
                 sys_dict.pop("catalog_items", None)
+                sys_dict.pop("system_types", None)
                 sys_dict.pop("requisitions", None)
                 sys_dict.pop("requisition_defaults", None)
                 sys_dict.pop("staff", None)

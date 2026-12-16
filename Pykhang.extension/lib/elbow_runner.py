@@ -12,6 +12,8 @@ from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
 import conn_utils
+import failure_log
+import mep_graph
 from unit_converter import mm_to_feet
 
 logger = script.get_logger()
@@ -35,10 +37,8 @@ class PipeFittingSelectionFilter(UI.Selection.ISelectionFilter):
         return True
 
 
-class WarningSwallower(DB.IFailuresPreprocessor):
-    def PreprocessFailures(self, failuresAccessor):
-        failuresAccessor.DeleteAllWarnings()
-        return DB.FailureProcessingResult.Continue
+# Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
+WarningSwallower = failure_log.FailureRecorder
 
 
 def _run_elbow_tx(doc, group_name, tx_name, action_fn, alert_title=None):
@@ -359,6 +359,7 @@ def run_elbow_45(uidoc):
             continue
 
         def _do_2pipes_to_45():
+            mep_graph.release_joint(doc, pipe1, pipe2)  # đang nối sẵn: thay kiểu nối cũ
             connect_2pipes_to_elbow_45(doc, pipe1, pipe2)
             return "2 Pipes To Elbow 45 thanh cong!"
 

@@ -40,14 +40,24 @@ def main():
         AppDomain.CurrentDomain.SetData(cache_key, assembly)
     runner = assembly.GetType("Pykhang.CadPdf.BatchExportRunner")
     pipeline = assembly.GetType("Pykhang.CadPdf.ExportPipeline")
+    from System.Reflection import TargetInvocationException
+
+    def call(owner, name, *args):
+        # Reflection wraps core errors; show the core's own message, not the wrapper's.
+        try:
+            return owner.GetMethod(name).Invoke(None, Array[Object](list(args)))
+        except TargetInvocationException as exc:
+            inner = exc.InnerException
+            raise Exception(inner.Message if inner is not None else exc.Message)
+
     saved = settings_manager.load_settings("cad_pdf_export", {})
-    window = runner.GetMethod("CreateWindow").Invoke(None, Array[Object]([__revit__]))
+    window = call(runner, "CreateWindow", __revit__)
     window.RestoreUiState(saved.get("ui", ""))
     if window.ShowDialog() != True:
         return
     settings_manager.save_settings("cad_pdf_export", {"ui": window.CaptureUiState()})
-    report = runner.GetMethod("RunExport").Invoke(None, Array[Object]([__revit__, window]))
-    summary = pipeline.GetMethod("Summary").Invoke(None, Array[Object]([report, window.Choice == "pdf"]))
+    report = call(runner, "RunExport", __revit__, window)
+    summary = call(pipeline, "Summary", report, window.Choice == "pdf")
     script.get_output().print_md(u"## Pykhang — Xuất CAD/PDF")
     print(summary)
     answer = forms.alert(summary, title=u"Pykhang — Xuất CAD/PDF",

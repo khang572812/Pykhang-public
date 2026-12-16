@@ -40,6 +40,20 @@ internal static class DwgMerge
 
 		public Layer Lay;
 
+		public XYZ Target;
+
+		public double Twist;
+
+		// Model -> paper, checked against AutoCAD 2025 (trans WCS->DCS->PSDCS):
+		// paper = Center + S * (Rz(Twist) * (P - ViewTarget) - ViewCenter); ViewCenter is in DCS.
+		public void Apply(Entity e)
+		{
+			if (Target.X != 0.0 || Target.Y != 0.0) CadGeometry.Translate(e, new XYZ(-Target.X, -Target.Y, 0.0));
+			if (Math.Abs(Twist) > 1E-12) CadGeometry.Transform(e, CSMath.Transform.CreateRotation(XYZ.AxisZ, Twist));
+			CadGeometry.Scale(e, new XYZ(S, S, S));
+			CadGeometry.Translate(e, new XYZ(TX, TY, 0.0));
+		}
+
 		public static Port From(Viewport vp)
 		{
 			double viewHeight = vp.ViewHeight;
@@ -50,8 +64,18 @@ internal static class DwgMerge
 			double num = vp.Height / viewHeight;
 			double num2 = viewHeight * 0.5;
 			double num3 = vp.Width / num * 0.5;
-			double x = vp.ViewCenter.X;
-			double y = vp.ViewCenter.Y;
+			double twist = vp.TwistAngle;
+			double cos = Math.Cos(twist);
+			double sin = Math.Sin(twist);
+			XYZ target = vp.ViewTarget;
+			// Model-space centre of the window: Target + Rz(-Twist) * ViewCenter.
+			double x = target.X + cos * vp.ViewCenter.X + sin * vp.ViewCenter.Y;
+			double y = target.Y - sin * vp.ViewCenter.X + cos * vp.ViewCenter.Y;
+			// A twisted window is a rotated rectangle; use its axis-aligned bounds.
+			double hw = Math.Abs(cos) * num3 + Math.Abs(sin) * num2;
+			double hh = Math.Abs(sin) * num3 + Math.Abs(cos) * num2;
+			num3 = hw;
+			num2 = hh;
 			double num4 = num3 * 0.01;
 			double num5 = num2 * 0.01;
 			return new Port
@@ -61,8 +85,10 @@ internal static class DwgMerge
 				MX1 = x + num3 + num4,
 				MY1 = y + num2 + num5,
 				S = num,
-				TX = vp.Center.X - x * num,
-				TY = vp.Center.Y - y * num,
+				Target = target,
+				Twist = twist,
+				TX = vp.Center.X - vp.ViewCenter.X * num,
+				TY = vp.Center.Y - vp.ViewCenter.Y * num,
 				PX0 = vp.Center.X - vp.Width * 0.5,
 				PY0 = vp.Center.Y - vp.Height * 0.5,
 				PX1 = vp.Center.X + vp.Width * 0.5,
@@ -94,7 +120,7 @@ internal static class DwgMerge
 		}
 	}
 
-	public static List<string> Run(List<SheetPlan> plans, VieExportOptions opt, ExportReport report, Action<int, int, string> progress)
+	public static List<string> Run(List<SheetPlan> plans, ExportOptions opt, ExportReport report, Action<int, int, string> progress)
 	{
 		List<string> list = new List<string>();
 		if (plans == null || plans.Count == 0)
@@ -116,7 +142,7 @@ internal static class DwgMerge
 		}
 	}
 
-	private static List<string> Separate(List<SheetPlan> plans, VieExportOptions opt, ExportReport report, Action<int, int, string> progress)
+	private static List<string> Separate(List<SheetPlan> plans, ExportOptions opt, ExportReport report, Action<int, int, string> progress)
 	{
 		List<string> list = new List<string>();
 		HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -193,7 +219,7 @@ internal static class DwgMerge
 		return list;
 	}
 
-	private static List<string> Merged(List<SheetPlan> plans, VieExportOptions opt, ExportReport report, Action<int, int, string> progress, List<string> written)
+	private static List<string> Merged(List<SheetPlan> plans, ExportOptions opt, ExportReport report, Action<int, int, string> progress, List<string> written)
 	{
 		CadDocument cadDocument = new CadDocument(Version(opt.DwgVersion));
 		cadDocument.UpdateCollections(createDictionaries: true, createDefaults: true);
@@ -233,7 +259,7 @@ internal static class DwgMerge
 			try
 			{
 				stopwatch.Restart();
-				string name = UniqueName("VIE_" + sheetPlan.Item.SafeFileName, used, cadDocument);
+				string name = UniqueName("PYKHANG_" + sheetPlan.Item.SafeFileName, used, cadDocument);
 				BlockRecord blockRecord = new BlockRecord(name)
 				{
 					IsExplodable = true
@@ -315,7 +341,7 @@ internal static class DwgMerge
 		return written;
 	}
 
-	private static bool Flatten(CadDocument src, BlockRecord dst)
+	private static bool Flatten(CadDocument src, BlockRecord dst, ExportReport report)
 	{
 		BlockRecord blockRecord = null;
 		int num = 0;
@@ -406,7 +432,9 @@ internal static class DwgMerge
 				list6.Add(port);
 			}
 		}
-		bool flag2 = PourAll(list4, list5, list3, list6);
+		int dropped = 0;
+		bool flag2 = PourAll(list4, list5, list3, list6, ref dropped);
+		report.OutsideViewports += dropped;
 		if (flag && !flag2)
 		{
 			return false;
@@ -428,7 +456,7 @@ internal static class DwgMerge
 		return true;
 	}
 
-	private static int TrimToFrame(BlockRecord dst, SheetPlan p, VieExportOptions opt)
+	private static int TrimToFrame(BlockRecord dst, SheetPlan p, ExportOptions opt)
 	{
 		if (opt == null || !opt.TrimOutsideFrame)
 		{
@@ -501,7 +529,7 @@ internal static class DwgMerge
 		return Math.Abs(v.Center.X - v.ViewCenter.X) < 1E-06 && Math.Abs(v.Center.Y - v.ViewCenter.Y) < 1E-06;
 	}
 
-	private static bool PourAll(List<Entity> model, List<double[]> mbox, List<Entity> basket, List<Port> ports)
+	private static bool PourAll(List<Entity> model, List<double[]> mbox, List<Entity> basket, List<Port> ports, ref int dropped)
 	{
 		if (ports.Count == 0)
 		{
@@ -571,6 +599,13 @@ internal static class DwgMerge
 			{
 				continue;
 			}
+			if (port == null && b != null)
+			{
+				// Located but outside every viewport window: AutoCAD would clip it away too.
+				// Dumping it into the first viewport put stray lines on the sheet.
+				dropped++;
+				continue;
+			}
 			Port p = port ?? ports[0];
 			try
 			{
@@ -590,8 +625,7 @@ internal static class DwgMerge
 	{
 		try
 		{
-			CadGeometry.Scale(e, new XYZ(p.S, p.S, p.S));
-			CadGeometry.Translate(e, new XYZ(p.TX, p.TY, 0.0));
+			p.Apply(e);
 			basket.Add(e);
 			return true;
 		}
@@ -666,7 +700,7 @@ internal static class DwgMerge
 		return true;
 	}
 
-	private static void Land(CadDocument doc, BlockRecord br, Insert insert, BlockRecord space, double dx, double dy, VieExportOptions opt)
+	private static void Land(CadDocument doc, BlockRecord br, Insert insert, BlockRecord space, double dx, double dy, ExportOptions opt)
 	{
 		if (opt.WrapSheetInBlock)
 		{
@@ -697,11 +731,11 @@ internal static class DwgMerge
 		}
 	}
 
-	private static void Pull(CadDocument src, BlockRecord dst, SheetPlan p, VieExportOptions opt, ExportReport report)
+	private static void Pull(CadDocument src, BlockRecord dst, SheetPlan p, ExportOptions opt, ExportReport report)
 	{
 		if (p.Item != null && p.Item.IsSheet)
 		{
-			if (Flatten(src, dst))
+			if (Flatten(src, dst, report))
 			{
 				report.FramesKept++;
 				report.TrimmedOut += TrimToFrame(dst, p, opt);
@@ -725,7 +759,7 @@ internal static class DwgMerge
 		}
 	}
 
-	private static CadDocument Read(string path, VieExportOptions opt, ExportReport report)
+	private static CadDocument Read(string path, ExportOptions opt, ExportReport report)
 	{
 		if (string.IsNullOrEmpty(path) || !File.Exists(path))
 		{
@@ -995,7 +1029,7 @@ internal static class DwgMerge
 		string text = ExportCollector.Clean(want);
 		if (string.IsNullOrEmpty(text))
 		{
-			text = "VIE_BANVE";
+			text = "PYKHANG_BANVE";
 		}
 		string text2 = text;
 		int num = 2;

@@ -764,6 +764,9 @@ CONSUMPTION_HANGER = "ĐANG DÙNG — công cụ Support đọc các giá trị 
 CONSUMPTION_SUMMARY = "ĐANG DÙNG — QuickTakeoff chỉ đọc để hiển thị/ghi chú; không đổi khối lượng đo."
 
 DUCT_TABLE_KEYS = ("sheet_bands", "stiffening_bands", "support_bands", "ei_rules")
+# Superseded reference data: sheet thickness lives in the fabrication rules, stiffening /
+# EI rods in the order workbook's "Tra cứu tăng cứng" sheet. Not saved, not printed.
+LEGACY_DUCT_KEYS = ("sheet_bands", "stiffening_bands", "ei_rules", "stiffening_layout", "ei_setup")
 DUCT_DICT_KEYS = ("stiffening_layout", "support_setup", "ei_setup")
 DUCT_EXTRA_KEYS = DUCT_TABLE_KEYS + DUCT_DICT_KEYS
 
@@ -1259,7 +1262,7 @@ def source_duct_tables():
         stiff.append(row)
 
     sup_src = [
-        ("<400", None, "", 400, "<", 0.58, "25×0.6 (trượt)", None, None, "25×25×3", "U41×21×1.5", 8, 8, 2500, 3000, "mốc 400"),
+        ("≤400", None, "", 400, "<=", 0.58, "25×0.6 (trượt)", None, None, "25×25×3", "U41×21×1.5", 8, 8, 2500, 3000, "mốc 400"),
         ("401–600", 401, ">=", 600, "<=", 0.58, "25×0.6 (trượt)", None, None, "25×25×3", "U41×21×2.0", 8, 8, 2500, 3000, "mốc 400"),
         ("601–760", 601, ">=", 760, "<=", 0.58, "25×0.8 (đứng)", None, None, "32×32×3", "U41×21×2.0", 8, 8, 2500, 3000, ""),
         ("761–1000", 761, ">=", 1000, "<=", 0.75, "25×0.8 (đứng)", None, None, "32×32×3", "U41×41×2.0", 10, 10, 2500, 3000, ""),
@@ -1451,6 +1454,8 @@ def duct_extra_summary(d):
         return items
     es = d.get("ei_setup") if isinstance(d.get("ei_setup"), dict) else None
     for key in DUCT_TABLE_KEYS:
+        if key in LEGACY_DUCT_KEYS:
+            continue
         rows = d.get(key)
         if not isinstance(rows, list) or not _has_content(rows):
             continue
@@ -1480,6 +1485,8 @@ def duct_extra_summary(d):
         except Exception as e:
             items.append(("Ống gió - {} (chẩn đoán)".format(spec["short"]), "<lỗi phân tích: {}>".format(_clean_str(e))))
     for key in DUCT_DICT_KEYS:
+        if key in LEGACY_DUCT_KEYS:
+            continue
         val = d.get(key)
         if not isinstance(val, dict) or not _has_content(val):
             continue

@@ -1,9 +1,38 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pykhang · Ống mềm PCCC" Width="570" SizeToContent="Height"
+        Title="Pykhang · Ống mềm PCCC" Width="600" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" WindowStyle="None"
         AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="TileRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="#181825" BorderBrush="#383A4C"
+                                BorderThickness="1.5" CornerRadius="5" SnapsToDevicePixels="True" Padding="4,6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1E3A8A"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
         <StackPanel>
             <Border Background="#181825" Padding="14,10" MouseLeftButtonDown="drag_header">
@@ -14,6 +43,17 @@
                 </DockPanel>
             </Border>
             <StackPanel Margin="16">
+                <TextBlock Text="CHỌN KIỂU NỐI (phím 1–3)" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <UniformGrid x:Name="gridTypes" Columns="3" Margin="0,0,-6,4"/>
+                <Border Background="#0F172A" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="6" Margin="0,0,0,10">
+                    <Viewbox Stretch="Uniform" Height="230">
+                        <Grid Width="560" Height="250" ClipToBounds="True">
+                            <Canvas x:Name="cvUnder" Width="560" Height="250"/>
+                            <Viewport3D x:Name="vpScene" Width="560" Height="250"/>
+                            <Canvas x:Name="cvScene" Width="560" Height="250"/>
+                        </Grid>
+                    </Viewbox>
+                </Border>
                 <TextBlock x:Name="txt_route" Foreground="#38BDF8" TextWrapping="Wrap" Margin="0,0,0,12"/>
                 <TextBlock Text="Type ống mềm" Margin="0,0,0,4"/>
                 <ComboBox x:Name="cb_flex" Height="29" Margin="0,0,0,10"/>

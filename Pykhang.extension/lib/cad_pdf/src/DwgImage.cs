@@ -12,7 +12,7 @@ internal static class DwgImage
 {
 	public const string Folder = "PYKHANG-anh";
 
-	public static void Rebase(CadDocument doc, string srcDir, VieExportOptions opt, ExportReport report)
+	public static void Rebase(CadDocument doc, string srcDir, ExportOptions opt, ExportReport report)
 	{
 		if (doc == null || opt == null || string.IsNullOrEmpty(opt.OutputFolder))
 		{

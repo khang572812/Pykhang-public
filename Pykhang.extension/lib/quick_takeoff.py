@@ -2,7 +2,6 @@
 """Read-only MEP takeoff for Pykhang. Compatible with IronPython 2.7 / CPython 3.
 
 Quantities belong to whole host elements, never clipped at a level/scope boundary.
-No VieBIM runtime, binary, account or service is used by this implementation.
 """
 from __future__ import unicode_literals
 

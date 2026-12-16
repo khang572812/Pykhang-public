@@ -20,6 +20,7 @@ from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils, PipeType, PipingSystemType
 import conn_utils
+import failure_log
 from unit_converter import mm_to_feet, feet_to_mm
 
 logger = script.get_logger()
@@ -30,11 +31,8 @@ class VentError(Exception):
     pass
 
 
-class WarningSwallower(DB.IFailuresPreprocessor):
-    """Chặn popup modal cảnh báo tự động của Revit."""
-    def PreprocessFailures(self, failuresAccessor):
-        failuresAccessor.DeleteAllWarnings()
-        return DB.FailureProcessingResult.Continue
+# Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
+WarningSwallower = failure_log.FailureRecorder
 
 
 class PipeSelectionFilter(UI.Selection.ISelectionFilter):

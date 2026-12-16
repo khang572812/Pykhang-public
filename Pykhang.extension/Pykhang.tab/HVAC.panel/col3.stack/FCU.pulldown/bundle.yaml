@@ -3,6 +3,4 @@ tooltip: "Bộ công cụ dàn lạnh FCU (Gắn cổ bạt mềm & Bẫy xả n
 author: "Pykhang"
 layout:
   - CanvasFCU
-  - TrapDrainType1
-  - TrapDrainType2
-  - TrapDrainType3
+  - TrapDrain
