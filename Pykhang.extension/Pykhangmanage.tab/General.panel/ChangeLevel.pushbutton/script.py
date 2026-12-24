@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 __title__ = u'Đổi\ntầng'
 __author__ = "Pykhang"
-__doc__ = u'Chọn nhóm MEP/Family, chọn tầng đích và giữ nguyên vị trí, vật chủ và kết nối. Family có host chỉ đổi tham số tầng ghi được; không tự đổi vật chủ.'
+__doc__ = u'Chọn nhóm MEP/Family rồi chọn tầng đích, hoặc chọn Tự động theo cao độ để tool xếp từng ống vào đúng tầng (ống treo dưới sàn thuộc tầng dưới, có xem trước). Ống đứng xuyên sàn không tự đổi. Giữ nguyên vị trí, vật chủ và kết nối.'
 
 from manage_runner import run
 

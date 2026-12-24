@@ -81,6 +81,13 @@ def scan_import_geometry(doc, imp, crop_box=None, read_attributes=False, infer_u
     opts.DetailLevel = DB.ViewDetailLevel.Fine
 
     min_seg_ft = mm_to_feet(1.0)
+    layer_names = {}  # GraphicsStyleId -> layer: thousands of lines share a few styles
+
+    def _layer_of(obj):
+        gs_id = obj.GraphicsStyleId
+        if gs_id not in layer_names:
+            layer_names[gs_id] = resolve_layer_name(doc, obj)
+        return layer_names[gs_id]
 
     def _add_seg(layer, p1, p2, arc=None):
         a = _xyz_tuple(p1)
@@ -107,7 +114,7 @@ def scan_import_geometry(doc, imp, crop_box=None, read_attributes=False, infer_u
                 _walk(inst_geom, depth + 1)
                 continue
 
-            layer = resolve_layer_name(doc, obj)
+            layer = _layer_of(obj)
             if isinstance(obj, DB.Line):
                 if obj.IsBound:
                     _add_seg(layer, obj.GetEndPoint(0), obj.GetEndPoint(1))
@@ -115,12 +122,8 @@ def scan_import_geometry(doc, imp, crop_box=None, read_attributes=False, infer_u
                 coords = obj.GetCoordinates()
                 if coords and coords.Count >= 2:
                     pts = [_xyz_tuple(coords[k]) for k in range(coords.Count)]
-                    if crop_box:
-                        if not any(
-                            (crop_box[0] <= p[0] <= crop_box[2] and crop_box[1] <= p[1] <= crop_box[3])
-                            for p in pts
-                        ):
-                            continue
+                    if crop_box and not core.polyline_in_crop_2d(pts, crop_box):
+                        continue
                     closed = core.dist_2d(pts[0], pts[-1]) <= mm_to_feet(15.0)
                     polylines.append({"layer": layer, "points": pts, "closed": closed})
                     for i in range(coords.Count - 1):

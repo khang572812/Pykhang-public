@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Runner dùng chung cho 4 lệnh tạo cút rẽ góc: 90 Up / 90 Down / 45 Up / 45 Down.
+Runner dùng chung cho 6 lệnh tạo cút rẽ góc: 90 Up / Down / Left / Right, 45 Up / Down.
 Hỗ trợ Pipe, Duct, CableTray, Conduit và kế thừa thông số từ phần tử gốc.
 """
 
@@ -13,6 +13,8 @@ from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import conn_utils
 from unit_converter import mm_to_feet
+
+MIN_STRAIGHT_MM = 50.0  # đoạn thẳng tối thiểu còn lại sau co
 
 
 def get_connector_size_ft(conn):
@@ -39,15 +41,30 @@ def next_stub_length_ft(current_ft):
     return max(current_ft + 0.2, current_ft * 1.25)
 
 
-def calc_vertical_align_angle(curr_x, target_x):
-    """Góc xoay quanh trục +Z để khớp hướng tiết diện chữ nhật đứng với ống ngang."""
-    if curr_x is None or target_x is None:
+def calc_roll_angle(axis, curr_x, target_x):
+    """Góc xoay quanh axis (vector đơn vị) để cạnh rộng curr_x song song target_x, trong (-90°, 90°].
+
+    Tiết diện chữ nhật đối xứng nên lệch 180° coi như đã khớp.
+    """
+    sin_a = axis.DotProduct(curr_x.CrossProduct(target_x))
+    cos_a = curr_x.DotProduct(target_x)
+    if abs(sin_a) < 1e-9 and abs(cos_a) < 1e-9:
         return 0.0
-    cx, cy = curr_x.X, curr_x.Y
-    tx, ty = target_x.X, target_x.Y
-    if (cx * cx + cy * cy) < 1e-12 or (tx * tx + ty * ty) < 1e-12:
-        return 0.0
-    return math.atan2(cx * ty - cy * tx, cx * tx + cy * ty)
+    angle = math.atan2(sin_a, cos_a)
+    if angle > math.pi / 2.0:
+        angle -= math.pi
+    elif angle <= -math.pi / 2.0:
+        angle += math.pi
+    return angle
+
+
+def bend_vector(vec, direction, up_vector, rad):
+    """Xoay vec theo cú rẽ của co: direction quay về phía up_vector (vuông góc nhau) một góc rad."""
+    along, rise = vec.DotProduct(direction), vec.DotProduct(up_vector)
+    side = vec - direction.Multiply(along) - up_vector.Multiply(rise)
+    return (side
+            + direction.Multiply(along * math.cos(rad) - rise * math.sin(rad))
+            + up_vector.Multiply(along * math.sin(rad) + rise * math.cos(rad)))
 
 
 def match_duct_dimensions(duct, template_conn):
@@ -75,11 +92,25 @@ def _find_nearest_stub_connector(stub_elem, origin):
     return min(connectors, key=lambda c: c.Origin.DistanceTo(origin))
 
 
-def run_turn(uidoc, up, angle_deg, title):
+def turn_vector(way, direction):
+    """Vector đơn vị vuông góc direction, theo hướng rẽ way ("up"/"down"/"left"/"right"). None nếu không có.
+
+    Trái/phải: nhìn từ trên xuống, đi theo chiều ra khỏi đầu hở (cùng quy ước với MEP Left-Right).
     """
-    Thực hiện tạo đoạn ống rẽ góc hướng Lên (Up) hoặc Xuống (Down) trong vòng lặp liên tục cho đến khi bấm ESC.
+    if way in ("up", "down"):
+        vec = conn_utils.perp_component(DB.XYZ.BasisZ, direction)
+    else:
+        vec = DB.XYZ.BasisZ.CrossProduct(direction)
+    if vec.GetLength() < 1e-6:
+        return None  # đầu hở thẳng đứng: không có lên/xuống hay trái/phải
+    return vec.Normalize().Multiply(1.0 if way in ("up", "left") else -1.0)
+
+
+def run_turn(uidoc, way, angle_deg, title):
+    """
+    Thực hiện tạo đoạn ống rẽ góc theo hướng way trong vòng lặp liên tục cho đến khi bấm ESC.
     - uidoc: Revit UIDocument
-    - up: True nếu rẽ lên, False nếu rẽ xuống
+    - way: "up", "down", "left" hoặc "right" (xem turn_vector)
     - angle_deg: Góc uốn (45.0 hoặc 90.0)
     - title: Tiêu đề transaction / thông báo
     """
@@ -118,26 +149,24 @@ def run_turn(uidoc, up, angle_deg, title):
             continue
         direction = direction.Normalize()
 
-        z_axis = DB.XYZ.BasisZ if up else -DB.XYZ.BasisZ
-        up_vector = conn_utils.perp_component(z_axis, direction)
-        if up_vector.GetLength() < 1e-6:
+        up_vector = turn_vector(way, direction)
+        if up_vector is None:
             forms.alert(
-                "Connector đã theo phương thẳng đứng, không thể tạo rẽ nhánh {}.".format("Up" if up else "Down"),
+                "Connector đã theo phương thẳng đứng, không thể tạo rẽ nhánh {}.".format(way.capitalize()),
                 title=title
             )
             continue
-        up_vector = up_vector.Normalize()
 
         rad = math.radians(angle_deg)
         # Vector hướng của đoạn rẽ mới
         branch_dir = direction.Multiply(math.cos(rad)) + up_vector.Multiply(math.sin(rad))
-        is_vertical_stub = abs(branch_dir.X) < 1e-6 and abs(branch_dir.Y) < 1e-6
 
         # Chiều dài đoạn ống mồi tối thiểu theo kích thước tiết diện
         stub_length = get_min_stub_length_ft(conn)
 
         # 3. Lấy thông số từ đối tượng gốc
         owner = conn.Owner
+        owner_id = owner.Id
         type_id = owner.GetTypeId()
         sys_id = conn_utils.get_system_type_id(conn)
         if conn.Domain in (DB.Domain.DomainPiping, DB.Domain.DomainHvac):
@@ -152,7 +181,12 @@ def run_turn(uidoc, up, angle_deg, title):
         try:
             with revit.TransactionGroup("[PYKHANG] {}".format(title)):
                 with revit.Transaction(title):
+                    first_error = None
                     for attempt in range(5):
+                        if attempt:
+                            # RollBack làm connector cũ mất hiệu lực, phải lấy lại từ phần tử gốc.
+                            owner = doc.GetElement(owner_id)
+                            conn = conn_utils.find_nearest_connector(owner, origin, open_only=True)
                         sub = DB.SubTransaction(doc)
                         sub_status = sub.Start()
                         if hasattr(DB, "TransactionStatus") and sub_status is not None and sub_status != DB.TransactionStatus.Started:
@@ -196,14 +230,23 @@ def run_turn(uidoc, up, angle_deg, title):
                             doc.Regenerate()
                             cs = _find_nearest_stub_connector(stub_elem, origin)
 
-                            # Xoay khớp hướng tiết diện chữ nhật đứng trước khi tạo Elbow (chuẩn Microdesk DrawDuct)
-                            if (is_vertical_stub and isinstance(stub_elem, (Duct, CableTray)) and
-                                    getattr(conn, "Shape", None) in (DB.ConnectorProfileType.Rectangular, DB.ConnectorProfileType.Oval)):
-                                rot_angle = calc_vertical_align_angle(
-                                    cs.CoordinateSystem.BasisX, conn.CoordinateSystem.BasisX
+                            # Khớp tiết diện chữ nhật trước khi tạo Elbow, không xét đoạn mới có thẳng
+                            # đứng tuyệt đối hay không: máng/ống gió nghiêng rất nhẹ vẫn bị Revit đặt
+                            # cạnh rộng theo trục X của dự án.
+                            tray_normal = None
+                            if isinstance(stub_elem, CableTray):
+                                # Đặt mặt ngửa thay vì xoay, để miệng máng không bị quay ngược.
+                                tray_normal = bend_vector(owner.CurveNormal, direction, up_vector, rad)
+                                stub_elem.CurveNormal = tray_normal
+                                doc.Regenerate()
+                                cs = _find_nearest_stub_connector(stub_elem, origin)
+                            elif isinstance(stub_elem, Duct) and conn.Shape != DB.ConnectorProfileType.Round:
+                                rot_angle = calc_roll_angle(
+                                    branch_dir, cs.CoordinateSystem.BasisX,
+                                    bend_vector(conn.CoordinateSystem.BasisX, direction, up_vector, rad)
                                 )
-                                if abs(rot_angle) > 1e-6:
-                                    rot_axis = DB.Line.CreateBound(origin, origin + DB.XYZ.BasisZ)
+                                if abs(rot_angle) > 1e-4:
+                                    rot_axis = DB.Line.CreateBound(origin, origin + branch_dir)
                                     DB.ElementTransformUtils.RotateElement(doc, stub_elem.Id, rot_axis, rot_angle)
                                     doc.Regenerate()
                                     cs = _find_nearest_stub_connector(stub_elem, origin)
@@ -211,6 +254,18 @@ def run_turn(uidoc, up, angle_deg, title):
                             elbow = doc.Create.NewElbowFitting(conn, cs)
                             if elbow is None:
                                 raise Exception("NewElbowFitting trả về None.")
+                            if tray_normal is not None:
+                                # NewElbowFitting có thể lật ngược máng gần thẳng đứng, nên đặt lại.
+                                doc.Regenerate()
+                                stub_elem.CurveNormal = tray_normal
+                            doc.Regenerate()
+                            # Đoạn mồi ngắn hơn chỗ co chiếm: Revit vẫn tạo co nhưng lật ngược đoạn mồi, không nối.
+                            line = stub_elem.Location.Curve
+                            run = (line.GetEndPoint(1) - line.GetEndPoint(0)).DotProduct(branch_dir)
+                            cs = _find_nearest_stub_connector(stub_elem, origin)
+                            if run < mm_to_feet(MIN_STRAIGHT_MM) or not cs.IsConnected:
+                                raise Exception("Co không nối được vào đoạn mới (đoạn mồi {:.0f} mm).".format(
+                                    stub_length * 304.8))
                             sub_commit = sub.Commit()
                             if hasattr(DB, "TransactionStatus") and sub_commit is not None and sub_commit != DB.TransactionStatus.Committed:
                                 raise Exception("SubTransaction không được xác nhận ({}).".format(sub_commit))
@@ -218,9 +273,10 @@ def run_turn(uidoc, up, angle_deg, title):
                         except Exception as ex:
                             if sub.GetStatus() == DB.TransactionStatus.Started:
                                 sub.RollBack()
+                            first_error = first_error or ex
                             if attempt >= 4:
                                 raise Exception(
-                                    "Không tạo được Co (Elbow). Hãy kiểm tra Routing Preferences: {}".format(ex)
+                                    "Không tạo được Co (Elbow). Hãy kiểm tra Routing Preferences: {}".format(first_error)
                                 )
                             stub_length = next_stub_length_ft(stub_length)
         except Exception as ex:

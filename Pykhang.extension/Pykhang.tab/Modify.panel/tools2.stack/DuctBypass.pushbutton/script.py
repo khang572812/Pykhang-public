@@ -21,6 +21,7 @@ import hvac_connection_rules as rules
 import hvac_connection_revit as revit_utils
 import mep_graph
 import elbow_probe
+import turn_runner
 from System.Collections.Generic import List
 
 logger = script.get_logger()
@@ -471,6 +472,47 @@ def create_mep_segment(doc, elem_orig, start_pt, end_pt, level_id, sys_type_id, 
     return new_elem
 
 
+def section_side(elem):
+    """Vector định hướng tiết diện chữ nhật: mặt ngửa của máng, cạnh rộng của ống gió. None nếu tròn."""
+    if isinstance(elem, CableTray):
+        return elem.CurveNormal
+    if isinstance(elem, Duct):
+        conn = get_closest_connector(elem, elem.Location.Curve.GetEndPoint(0))
+        if conn is not None and conn.Shape != DB.ConnectorProfileType.Round:
+            return conn.CoordinateSystem.BasisX
+    return None
+
+
+def match_sections(doc, segs, side, walk):
+    """Khớp tiết diện chữ nhật của các đoạn với đoạn gốc (side từ section_side, đi theo hướng walk).
+
+    Revit đặt cạnh rộng của đoạn gần thẳng đứng theo trục X của dự án nên phải tự khớp trước khi gắn cút.
+    Với máng phải gọi lại sau khi gắn cút, vì NewElbowFitting có thể lật ngược máng.
+    """
+    if side is None:
+        return
+    for seg in segs:
+        line = seg.Location.Curve
+        start = line.GetEndPoint(0)
+        seg_dir = (line.GetEndPoint(1) - start).Normalize()
+        if seg_dir.DotProduct(walk) < -0.5:
+            seg_dir = seg_dir.Negate()  # đoạn gốc vẽ ngược chiều walk; đoạn 90° giữ nguyên chiều
+        rise = conn_utils.perp_component(seg_dir, walk)
+        if rise.GetLength() < 1e-6:
+            want = side
+        else:
+            want = turn_runner.bend_vector(side, walk, rise.Normalize(), walk.AngleTo(seg_dir))
+        if isinstance(seg, CableTray):
+            if seg.CurveNormal.DotProduct(want) < 1.0 - 1e-9:
+                seg.CurveNormal = want
+        else:
+            angle = turn_runner.calc_roll_angle(seg_dir, section_side(seg), want)
+            if abs(angle) > 1e-4:
+                DB.ElementTransformUtils.RotateElement(
+                    doc, seg.Id, DB.Line.CreateBound(start, start + seg_dir), angle)
+    doc.Regenerate()
+
+
 def safe_create_elbow(doc, c1, c2, desc=""):
     """Tạo cút nối (Elbow) an toàn với thông báo lỗi rõ ràng nếu routing preferences thiếu fitting."""
     if c1 is None or c2 is None:
@@ -586,54 +628,29 @@ def split_mep_curve(doc, elem, pt, size, sys_type_id, type_id, level_id, ins_lin
     Trả về element đoạn mới.
     """
     active_doc = getattr(elem, "Document", None) or doc
-    if isinstance(elem, Duct):
-        before_ducts = [e.Id for e in DB.FilteredElementCollector(active_doc).OfClass(Duct).ToElements()]
-        before_fittings = [e.Id for e in DB.FilteredElementCollector(active_doc).OfCategory(
-            DB.BuiltInCategory.OST_DuctFitting).WhereElementIsNotElementType().ToElements()]
-
-        MechanicalUtils.BreakCurve(active_doc, elem.Id, pt)
-        active_doc.Regenerate()
-
-        after_ducts = [e.Id for e in DB.FilteredElementCollector(active_doc).OfClass(Duct).ToElements()]
-        after_fittings = [e.Id for e in DB.FilteredElementCollector(active_doc).OfCategory(
-            DB.BuiltInCategory.OST_DuctFitting).WhereElementIsNotElementType().ToElements()]
-        new_ducts = new_items(before_ducts, after_ducts)
-        new_fittings = new_items(before_fittings, after_fittings)
-        for fid in new_fittings:
-            try:
-                active_doc.Delete(fid)
-            except Exception:
-                pass
-        active_doc.Regenerate()
-        if not new_ducts:
-            raise BypassError("Không thể tách ống gió tại vị trí đã chọn.")
-        new_seg = active_doc.GetElement(new_ducts[0])
-        copy_insulation_and_lining_strict(active_doc, elem, elem, ins_lining_info=ins_lining_info)
-        copy_insulation_and_lining_strict(active_doc, elem, new_seg, ins_lining_info=ins_lining_info)
-        return new_seg
-
-    elif isinstance(elem, Pipe):
-        before_pipes = [e.Id for e in DB.FilteredElementCollector(active_doc).OfClass(Pipe).ToElements()]
-        before_fittings = [e.Id for e in DB.FilteredElementCollector(active_doc).OfCategory(
-            DB.BuiltInCategory.OST_PipeFitting).WhereElementIsNotElementType().ToElements()]
-
-        PlumbingUtils.BreakCurve(active_doc, elem.Id, pt)
-        active_doc.Regenerate()
-
-        after_pipes = [e.Id for e in DB.FilteredElementCollector(active_doc).OfClass(Pipe).ToElements()]
-        after_fittings = [e.Id for e in DB.FilteredElementCollector(active_doc).OfCategory(
-            DB.BuiltInCategory.OST_PipeFitting).WhereElementIsNotElementType().ToElements()]
-        new_pipes = new_items(before_pipes, after_pipes)
-        new_fittings = new_items(before_fittings, after_fittings)
-        for fid in new_fittings:
-            try:
-                active_doc.Delete(fid)
-            except Exception:
-                pass
-        active_doc.Regenerate()
-        if not new_pipes:
+    if isinstance(elem, (Duct, Pipe)):
+        is_duct = isinstance(elem, Duct)
+        utils = MechanicalUtils if is_duct else PlumbingUtils
+        new_id = utils.BreakCurve(active_doc, elem.Id, pt)
+        if new_id is None or new_id == DB.ElementId.InvalidElementId:
+            if is_duct:
+                raise BypassError("Không thể tách ống gió tại vị trí đã chọn.")
             raise BypassError("Không thể tách ống nước tại vị trí đã chọn.")
-        new_seg = active_doc.GetElement(new_pipes[0])
+        active_doc.Regenerate()
+        new_seg = active_doc.GetElement(new_id)
+        fittings = {}
+        for piece in (elem, new_seg):
+            conn = get_closest_connector(piece, pt)
+            if conn is not None and conn.IsConnected:
+                for ref in conn.AllRefs:
+                    # Chỉ xóa măng sông (Union) Revit có thể chèn ở điểm cắt, không xóa phụ kiện thật.
+                    model = getattr(ref.Owner, "MEPModel", None)
+                    if (isinstance(ref.Owner, DB.FamilyInstance) and _is_physical_ref(ref)
+                            and getattr(model, "PartType", None) == DB.PartType.Union):
+                        fittings[ref.Owner.Id.Value] = ref.Owner.Id
+        for fid in fittings.values():
+            active_doc.Delete(fid)
+        active_doc.Regenerate()
         copy_insulation_and_lining_strict(active_doc, elem, elem, ins_lining_info=ins_lining_info)
         copy_insulation_and_lining_strict(active_doc, elem, new_seg, ins_lining_info=ins_lining_info)
         return new_seg
@@ -766,6 +783,9 @@ def run_cut_bypass(ui, elem_orig, p1, p2, size, sys_type_id, type_id, level_id):
     elem_sl2 = create_mep_segment(active_doc, elem_orig, p_mid_end, p_right, level_id, sys_type_id, type_id, size, ins_lining_info=ins_lining_info)
 
     active_doc.Regenerate()
+    side = section_side(elem_left)
+    new_segs = [elem_sl1, elem_mid, elem_sl2] + ([elem_right] if isinstance(elem_right, CableTray) else [])
+    match_sections(active_doc, new_segs, side, axis)
 
     # 6. Gắn 4 cút chếch (Elbows)
     c_left = get_closest_connector(elem_left, p_left)
@@ -785,6 +805,8 @@ def run_cut_bypass(ui, elem_orig, p1, p2, size, sys_type_id, type_id, level_id):
     eb4 = safe_create_elbow(active_doc, c_sl2_end, c_right, "số 4 (Đầu ra chếch)")
 
     active_doc.Regenerate()
+    if isinstance(elem_left, CableTray):
+        match_sections(active_doc, [elem_left] + new_segs, side, axis)
 
     # 7. Khôi phục kết nối hai đầu xa e0 và e1 (nếu có) và bảo toàn cách nhiệt / tiêu âm sau khi tạo cút
     _reconnect_far_peer(active_doc, elem_left, peer_info_0)
@@ -923,6 +945,9 @@ def run_move_step(ui, elem_orig, p1, p2, size, sys_type_id, type_id, level_id):
     # 4. Tạo đoạn chếch nối p1 -> p_sloped_end
     elem_sloped = create_mep_segment(active_doc, elem_orig, p_sloped_start, p_sloped_end, level_id, sys_type_id, type_id, size, ins_lining_info=ins_lining_info)
     active_doc.Regenerate()
+    side = section_side(elem_stay)
+    walk = (p1 - stay_far_pt).Normalize()
+    match_sections(active_doc, [elem_sloped], side, walk)
 
     # 5. Gắn 2 cút chếch (Elbows) tại hai đầu đoạn chếch
     conn_stay = get_closest_connector(elem_stay, p_sloped_start)
@@ -933,6 +958,8 @@ def run_move_step(ui, elem_orig, p1, p2, size, sys_type_id, type_id, level_id):
     eb1 = safe_create_elbow(active_doc, conn_stay, conn_sloped_1, "cút 1")
     eb2 = safe_create_elbow(active_doc, conn_sloped_2, conn_move, "cút 2")
     active_doc.Regenerate()
+    if isinstance(elem_stay, CableTray):
+        match_sections(active_doc, [elem_stay, elem_sloped, elem_move], side, walk)
 
     _reconnect_far_peer(active_doc, elem_stay, stay_peer_info)
     for seg_el in (elem_stay, elem_sloped, elem_move):
@@ -1050,12 +1077,16 @@ def run_join_open_ends(ui, elem_a, elem_b, click_a, click_b, size, sys_type_id, 
     elem_slope = create_mep_segment(active_doc, elem_a, p_start, p_end, level_id, sys_type_id, type_id, size,
                                     ins_lining_info=ins_lining_info)
     active_doc.Regenerate()
+    side = section_side(elem_a)
+    match_sections(active_doc, [elem_slope], side, axis)
 
     eb1 = safe_create_elbow(active_doc, get_closest_connector(elem_a, p_start),
                             get_closest_connector(elem_slope, p_start), "số 1 (ống thứ nhất)")
     eb2 = safe_create_elbow(active_doc, get_closest_connector(elem_slope, p_end),
                             get_closest_connector(elem_b, p_end), "số 2 (ống thứ hai)")
     active_doc.Regenerate()
+    if isinstance(elem_a, CableTray):
+        match_sections(active_doc, [elem_a, elem_slope], side, axis)
 
     return {
         "mode": "join",

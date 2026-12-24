@@ -101,7 +101,7 @@ def layout_hvac_panel():
         btn_trans  = resolve_command_item("TransitionFitting")
 
         # Cot 3: Air Terminal, FCU and FAN pulldowns
-        btn_at_flex = resolve_command_item("AirTerminal")
+        btn_at_flex = resolve_command_item("AirTerminalTools")
         btn_fcu     = resolve_command_item("FCU")
         btn_fan     = resolve_command_item("FanTools")
 
@@ -113,7 +113,7 @@ def layout_hvac_panel():
             ("MoveAndConnect", btn_mconn),
             ("Tapconnect", btn_tap),
             ("TransitionFitting", btn_trans),
-            ("AirTerminal", btn_at_flex),
+            ("AirTerminalTools", btn_at_flex),
             ("FCU", btn_fcu),
             ("FanTools", btn_fan),
         ]

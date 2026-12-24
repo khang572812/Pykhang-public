@@ -1,0 +1,6 @@
+title: "Van & Đầu phun"
+tooltip: "Chèn van, phụ kiện vào ống; đặt đầu phun dưới ống gió."
+author: "Pykhang"
+layout:
+  - PipeAccessory
+  - SprinklerUnderDuct

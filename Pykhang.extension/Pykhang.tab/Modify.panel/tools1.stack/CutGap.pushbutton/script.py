@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 __title__ = "Cut\nGap"
-__doc__ = "Cắt Ống / Ống gió / Máng cáp tại điểm click, xóa coupling/union tự sinh để tạo khe hở."
+__doc__ = "Chọn 2 điểm trên cùng một Ống / Ống gió / Máng cáp / Ống luồn dây, xóa đoạn nằm giữa 2 điểm."
 __author__ = "FireProtectionTools"
 
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
-from Autodesk.Revit.DB.Mechanical import Duct, MechanicalUtils, MechanicalFitting
-from Autodesk.Revit.DB.Electrical import CableTray
+from Autodesk.Revit.DB.Mechanical import Duct, MechanicalUtils
+from Autodesk.Revit.DB.Electrical import CableTray, Conduit
 import conn_utils
 from unit_converter import mm_to_feet
 
@@ -16,39 +16,56 @@ uidoc = revit.uidoc
 doc = revit.doc
 
 MIN_DIST_FROM_END_MM = 20.0  # khoảng cách tối thiểu tới 2 đầu
-DEFAULT_GAP_MM = 50.0  # khe hở mặc định giữa 2 đoạn sau khi cắt
+MIN_GAP_MM = 10.0  # khe hở nhỏ nhất giữa 2 điểm chọn
 
 
 class CutGapSelectionFilter(UI.Selection.ISelectionFilter):
-    """Chỉ cho phép chọn Pipe, Duct, CableTray."""
+    """Chỉ cho chọn Pipe, Duct, CableTray, Conduit; có only_id thì khóa vào đúng phần tử đó."""
+
+    def __init__(self, only_id=None):
+        self.only_id = only_id
 
     def AllowElement(self, elem):
-        return isinstance(elem, (Pipe, Duct, CableTray))
+        if self.only_id is not None:
+            return elem.Id == self.only_id
+        return isinstance(elem, (Pipe, Duct, CableTray, Conduit))
 
     def AllowReference(self, reference, position):
         return True
 
 
-def _is_mep_fitting(elem):
-    return isinstance(elem, DB.FamilyInstance) and isinstance(elem.MEPModel, MechanicalFitting)
+def _station_on_axis(p0, p1, click_pt):
+    """Khoảng cách từ p0 dọc đường tâm tới điểm click.
+
+    Tuyến dốc tới 45 độ lấy theo mặt bằng để vết cắt nằm đúng chỗ click; dốc hơn thì chiếu vuông góc.
+    """
+    axis = p1 - p0
+    flat = DB.XYZ(axis.X, axis.Y, 0.0)
+    ref_dir = flat if flat.GetLength() >= abs(axis.Z) else axis
+    return axis.GetLength() * (click_pt - p0).DotProduct(ref_dir) / ref_dir.DotProduct(ref_dir)
 
 
-def compute_gap_points(p0, p1, cut_pt, gap_ft, min_seg_ft):
-    """Tính 2 điểm cắt đối xứng quanh cut_pt tạo khe hở gap_ft, giữ 2 đầu còn tối thiểu min_seg_ft."""
+def compute_cut_points(p0, p1, click1, click2, min_seg_ft, min_gap_ft):
+    """Đổi 2 điểm click (thứ tự bất kỳ) thành 2 điểm cắt trên đường tâm, xếp từ p0 tới p1."""
     total_len = p0.DistanceTo(p1)
     if total_len <= 1e-9:
         raise ValueError("Đoạn ống/máng quá ngắn để cắt.")
-    unit_dir = (p1 - p0).Multiply(1.0 / total_len)
-    t_dist = (cut_pt - p0).DotProduct(unit_dir)
-    half_gap = gap_ft * 0.5
-    left_len = t_dist - half_gap
-    right_len = total_len - (t_dist + half_gap)
-    if left_len < min_seg_ft or right_len < min_seg_ft:
-        raise ValueError("Điểm cắt quá gần đầu hoặc đoạn quá ngắn (cần còn tối thiểu {:.0f} mm mỗi đầu).".format(
+    s1, s2 = sorted((_station_on_axis(p0, p1, click1), _station_on_axis(p0, p1, click2)))
+    if s2 - s1 < min_gap_ft:
+        raise ValueError("Hai điểm chọn quá gần nhau (cần cách tối thiểu {:.0f} mm).".format(MIN_GAP_MM))
+    if s1 < min_seg_ft or total_len - s2 < min_seg_ft:
+        raise ValueError("Điểm cắt quá gần đầu tuyến (cần còn tối thiểu {:.0f} mm mỗi đầu).".format(
             MIN_DIST_FROM_END_MM))
-    p_cut1 = p0 + unit_dir.Multiply(left_len)
-    p_cut2 = p0 + unit_dir.Multiply(t_dist + half_gap)
-    return p_cut1, p_cut2
+    unit_dir = (p1 - p0).Multiply(1.0 / total_len)
+    return p0 + unit_dir.Multiply(s1), p0 + unit_dir.Multiply(s2)
+
+
+def _has_connected_branch(elem):
+    """True nếu trên thân đoạn có nhánh (tap/takeoff) đang nối."""
+    cm = conn_utils.get_manager(elem)
+    if cm is None:
+        return False
+    return any(c.ConnectorType == DB.ConnectorType.Curve and c.IsConnected for c in cm.Connectors)
 
 
 def _find_connector_at(elem, pt, tol_ft=None):
@@ -156,14 +173,12 @@ def _find_center_gap_segment(segments, p_cut1, p_cut2, gap_ft, tol_ft):
     return None
 
 
-def _break_curve_with_gap(elem, p0, p1, cut_pt, break_fn, gap_ft=None):
+def _break_curve_with_gap(elem, p0, p1, p_cut1, p_cut2, break_fn):
     """Cắt Pipe/Duct tại 2 điểm tạo khe hở thực tế và xóa đoạn giữa, bảo toàn kết nối 2 đầu ngoài."""
-    gap_len = mm_to_feet(DEFAULT_GAP_MM) if gap_ft is None else gap_ft
-    min_seg = mm_to_feet(MIN_DIST_FROM_END_MM)
+    gap_len = p_cut1.DistanceTo(p_cut2)
     tol_ft = mm_to_feet(5.0)
     _, peer0 = _get_external_peer_at(elem, p0)
     _, peer1 = _get_external_peer_at(elem, p1)
-    p_cut1, p_cut2 = compute_gap_points(p0, p1, cut_pt, gap_len, min_seg)
 
     id_a = break_fn(doc, elem.Id, p_cut1)
     doc.Regenerate()
@@ -188,6 +203,8 @@ def _break_curve_with_gap(elem, p0, p1, cut_pt, break_fn, gap_ft=None):
     mid_seg = _find_center_gap_segment(all_segs, p_cut1, p_cut2, gap_len, tol_ft)
     if mid_seg is None:
         raise ValueError("Không xác định được đoạn khe hở ở giữa để xóa.")
+    if _has_connected_branch(mid_seg):
+        raise ValueError("Đoạn giữa 2 điểm đang có nhánh nối vào. Chọn lại 2 điểm không chứa nhánh.")
     mid_seg_id = mid_seg.Id
     kept_ids = [seg.Id for seg in all_segs if seg is not None and seg.Id != mid_seg_id]
     doc.Delete(mid_seg_id)
@@ -206,14 +223,11 @@ def _break_curve_with_gap(elem, p0, p1, cut_pt, break_fn, gap_ft=None):
     return True
 
 
-def _split_cable_tray(tray, cut_pt, gap_ft=None):
-    """CableTray không có BreakCurve: tách 2 đoạn với khe hở gap_ft và khôi phục kết nối 2 đầu ngoài."""
+def _split_cable_tray(tray, p_cut1, p_cut2):
+    """CableTray/Conduit không có BreakCurve: phần tử gốc giữ đoạn đầu, bản copy là đoạn sau; nối lại 2 đầu ngoài."""
     curve = tray.Location.Curve
     p0 = curve.GetEndPoint(0)
     p1 = curve.GetEndPoint(1)
-    gap_len = mm_to_feet(DEFAULT_GAP_MM) if gap_ft is None else gap_ft
-    min_seg = mm_to_feet(MIN_DIST_FROM_END_MM)
-    p_cut1, p_cut2 = compute_gap_points(p0, p1, cut_pt, gap_len, min_seg)
 
     old_c0, peer0 = _get_external_peer_at(tray, p0)
     old_c1, peer1 = _get_external_peer_at(tray, p1)
@@ -227,39 +241,38 @@ def _split_cable_tray(tray, cut_pt, gap_ft=None):
                 if old_c.IsConnectedTo(peer_conn):
                     old_c.DisconnectFrom(peer_conn)
             except Exception as ex:
-                raise RuntimeError("Không thể ngắt kết nối đầu ngoài của máng cáp gốc: {}".format(ex))
+                raise RuntimeError("Không thể ngắt kết nối đầu ngoài của phần tử gốc: {}".format(ex))
             if old_c.IsConnectedTo(peer_conn):
-                raise RuntimeError("Không thể ngắt kết nối đầu ngoài của máng cáp gốc trước khi cắt.")
+                raise RuntimeError("Không thể ngắt kết nối đầu ngoài của phần tử gốc trước khi cắt.")
 
-    copy1_id = list(DB.ElementTransformUtils.CopyElement(doc, tray.Id, DB.XYZ.Zero))[0]
-    copy2_id = list(DB.ElementTransformUtils.CopyElement(doc, tray.Id, DB.XYZ.Zero))[0]
-
-    copy1 = doc.GetElement(copy1_id)
-    copy2 = doc.GetElement(copy2_id)
-    copy1.Location.Curve = DB.Line.CreateBound(p0, p_cut1)
-    copy2.Location.Curve = DB.Line.CreateBound(p_cut2, p1)
-
-    doc.Delete(tray.Id)
+    copy_id = list(DB.ElementTransformUtils.CopyElement(doc, tray.Id, DB.XYZ.Zero))[0]
+    far_part = doc.GetElement(copy_id)
+    tray.Location.Curve = DB.Line.CreateBound(p0, p_cut1)
+    far_part.Location.Curve = DB.Line.CreateBound(p_cut2, p1)
     doc.Regenerate()
 
-    if peer0 is not None and not _reconnect_peer_at(copy1, p0, peer0):
-        raise RuntimeError("Không thể khôi phục kết nối đầu ngoài 1 của máng cáp sau khi cắt.")
-    if peer1 is not None and not _reconnect_peer_at(copy2, p1, peer1):
-        raise RuntimeError("Không thể khôi phục kết nối đầu ngoài 2 của máng cáp sau khi cắt.")
-    return copy1, copy2
+    if peer0 is not None and not _reconnect_peer_at(tray, p0, peer0):
+        raise RuntimeError("Không thể khôi phục kết nối đầu ngoài 1 của phần tử sau khi cắt.")
+    if peer1 is not None and not _reconnect_peer_at(far_part, p1, peer1):
+        raise RuntimeError("Không thể khôi phục kết nối đầu ngoài 2 của phần tử sau khi cắt.")
+    return tray, far_part
 
 
 def main():
     while True:
         try:
-            ref = uidoc.Selection.PickObject(
-                UI.Selection.ObjectType.PointOnElement,
+            ref1 = uidoc.Selection.PickObject(
+                UI.Selection.ObjectType.Element,
                 CutGapSelectionFilter(),
-                "Click vào vị trí cần cắt trên Ống / Ống gió / Máng cáp (Bấm ESC để hoàn tất):")
+                "Chọn điểm thứ nhất trên Ống / Ống gió / Máng cáp / Ống luồn dây (ESC để kết thúc):")
+            ref2 = uidoc.Selection.PickObject(
+                UI.Selection.ObjectType.Element,
+                CutGapSelectionFilter(ref1.ElementId),
+                "Chọn điểm thứ hai trên cùng phần tử (ESC để kết thúc):")
         except OperationCanceledException:
             break
 
-        elem = doc.GetElement(ref.ElementId)
+        elem = doc.GetElement(ref1.ElementId)
 
         loc = elem.Location
         if not isinstance(loc, DB.LocationCurve):
@@ -267,18 +280,12 @@ def main():
             continue
 
         center = loc.Curve
-        projection = center.Project(ref.GlobalPoint)
-        if projection is None:
-            forms.alert("Không chiếu được điểm click lên đường tâm.", title="Cut Gap")
-            continue
-        cut_pt = projection.XYZPoint
-
         p0 = center.GetEndPoint(0)
         p1 = center.GetEndPoint(1)
-        gap_ft = mm_to_feet(DEFAULT_GAP_MM)
-        min_dist = mm_to_feet(MIN_DIST_FROM_END_MM)
         try:
-            compute_gap_points(p0, p1, cut_pt, gap_ft, min_dist)
+            p_cut1, p_cut2 = compute_cut_points(
+                p0, p1, ref1.GlobalPoint, ref2.GlobalPoint,
+                mm_to_feet(MIN_DIST_FROM_END_MM), mm_to_feet(MIN_GAP_MM))
         except ValueError as vex:
             forms.alert(str(vex), title="Cut Gap")
             continue
@@ -291,17 +298,17 @@ def main():
             conn_utils.apply_sync_failure_options(tx)
 
             if isinstance(elem, Pipe):
-                _break_curve_with_gap(elem, p0, p1, cut_pt, PlumbingUtils.BreakCurve, gap_ft=gap_ft)
+                _break_curve_with_gap(elem, p0, p1, p_cut1, p_cut2, PlumbingUtils.BreakCurve)
             elif isinstance(elem, Duct):
-                _break_curve_with_gap(elem, p0, p1, cut_pt, MechanicalUtils.BreakCurve, gap_ft=gap_ft)
+                _break_curve_with_gap(elem, p0, p1, p_cut1, p_cut2, MechanicalUtils.BreakCurve)
             else:
-                _split_cable_tray(elem, cut_pt, gap_ft=gap_ft)
+                _split_cable_tray(elem, p_cut1, p_cut2)
 
             commit_status = tx.Commit()
             if hasattr(DB, "TransactionStatus") and commit_status is not None and commit_status != DB.TransactionStatus.Committed:
                 raise RuntimeError("Giao dịch Revit không được xác nhận ({}).".format(commit_status))
 
-            logger.info("Cut Gap: đã cắt {} tại {}.".format(type(elem).__name__, cut_pt))
+            logger.info("Cut Gap: đã cắt {} từ {} tới {}.".format(type(elem).__name__, p_cut1, p_cut2))
         except Exception as ex:
             outcome, notes = conn_utils.finish_tx_handles(tx, db_mod=DB)
             if outcome == "unresolved":

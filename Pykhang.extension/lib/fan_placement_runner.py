@@ -482,12 +482,15 @@ def _verify_committed_chain(doc, res):
                 raise ConnectionError("Kết nối ngoài ban đầu của ống gió (ID {}) bị mất sau khi đặt cụm quạt.".format(nid))
 
 
-def execute_place_fan_on_duct(doc, duct, pick_point, fan_sym, canvas_sym, align_mode="center", canvas_len_mm=None):
+def execute_place_fan_on_duct(doc, duct, pick_point, fan_sym, canvas_sym, align_mode="center", canvas_len_mm=None,
+                              preflight=None):
     """
     Insert a Fan into a straight rectangular duct with Canvas joints and two routed transitions.
 
     ``canvas_len_mm`` is accepted only so older integrations keep loading; the command measures
     the selected Canvas Family directly and uses that actual connector spacing for the duct cut.
+    ``preflight``: a dict shared by one batch of the same Fan and Canvas types, so the temporary
+    instances are measured once instead of before every fan. Only a passed check is kept in it.
     """
     revit_utils.validate_editable_elements(duct)
     curve = duct.Location.Curve
@@ -517,8 +520,14 @@ def execute_place_fan_on_duct(doc, duct, pick_point, fan_sym, canvas_sym, align_
     h_duct = p_h.AsDouble()
 
     # Preflight Fan, Canvas and the Duct Type routing rule before any destructive cut.
-    l_fan, w_fan, h_fan, fan_shape, v_local = inspect_fan_geometry(doc, fan_sym)
-    l_canvas_actual = inspect_fan_canvas_compatibility(doc, fan_sym, canvas_sym)
+    if preflight:
+        l_fan, w_fan, h_fan, fan_shape, v_local = preflight["fan"]
+        l_canvas_actual = preflight["canvas"]
+    else:
+        l_fan, w_fan, h_fan, fan_shape, v_local = inspect_fan_geometry(doc, fan_sym)
+        l_canvas_actual = inspect_fan_canvas_compatibility(doc, fan_sym, canvas_sym)
+        if preflight is not None:
+            preflight.update(fan=(l_fan, w_fan, h_fan, fan_shape, v_local), canvas=l_canvas_actual)
     l_canvas = l_canvas_actual
     delta_l = l_fan + 2.0 * l_canvas
     transition_type_ids = _get_transition_type_ids(doc, duct)
@@ -832,7 +841,7 @@ def _finish_handle(obj, label, notes):
     return False
 
 
-def _run_fan_transactions(doc, duct, pick_pt, fan_sym, canvas_sym, align_mode, canvas_len_mm=None):
+def _run_fan_transactions(doc, duct, pick_pt, fan_sym, canvas_sym, align_mode, canvas_len_mm=None, preflight=None):
     """Run placement in TransactionGroup > Transaction with verified, ordered cleanup.
 
     Returns (outcome, traceback_text, notes); outcome is one of
@@ -860,7 +869,7 @@ def _run_fan_transactions(doc, duct, pick_pt, fan_sym, canvas_sym, align_mode, c
         failures = FanFailuresPreprocessor()
         _apply_failure_options(t, failures)  # Start resets options: apply AFTER it
         res = execute_place_fan_on_duct(
-            doc, duct, pick_pt, fan_sym, canvas_sym, align_mode=align_mode
+            doc, duct, pick_pt, fan_sym, canvas_sym, align_mode=align_mode, preflight=preflight
         )
         st = t.Commit()
         if st != TS.Committed:

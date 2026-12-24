@@ -3,19 +3,19 @@
 from __future__ import unicode_literals
 
 __title__ = "Set\nDistance"
-__doc__ = "Dàn tuyến MEP ngang/đứng theo khoảng cách tim–tim hoặc mép–mép (mm)."
+__doc__ = "Dàn tuyến MEP ngang/đứng theo khoảng cách (mm), hoặc đặt tuyến cách trục, tường, dầm, line, tuyến khác."
 __author__ = "Pykhang"
 
-import math
 import os
 
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
-from Autodesk.Revit.DB.Plumbing import Pipe
-from Autodesk.Revit.DB.Mechanical import Duct
-from Autodesk.Revit.DB.Electrical import CableTray, Conduit
+from System.Windows import Visibility
 from unit_converter import mm_to_feet
 from settings_manager import load_with_legacy_ini, save_settings
+from spacing_copy import align_segment, plan_copy, source_pattern
+import spacing_mark_runner
+from spacing_mark_runner import PARALLEL_TOL, POSITION_TOL, RUNS, check_movable, half_size, line_info
 
 TITLE = "Set Distance"
 SETTINGS_KEY = "HorizonGaps"
@@ -25,10 +25,11 @@ DEFAULT_SETTINGS = {
     "vertical": False,
     "between_axes": False,
     "repeat": False,
+    "copy_mode": False,
+    "by_mark": False,
 }
-POSITION_TOL = mm_to_feet(0.1)
-PARALLEL_TOL = 0.0001
-VALID_TYPES = (Pipe, Duct, CableTray, Conduit)
+# Tuyến lệch quá góc này không coi là ống vệ tinh của tuyến mốc nên không tự nắn.
+MAX_ALIGN_DEG = 15.0
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -40,7 +41,7 @@ class MepCurveFilter(UI.Selection.ISelectionFilter):
         self.allow_pinned = allow_pinned
 
     def AllowElement(self, elem):
-        return isinstance(elem, VALID_TYPES) and (self.allow_pinned or not elem.Pinned)
+        return isinstance(elem, RUNS) and (self.allow_pinned or not elem.Pinned)
 
     def AllowReference(self, reference, position):
         return False
@@ -90,6 +91,7 @@ class DistanceWindow(forms.WPFWindow):
                     migration_status.get("error", ""),
                 )
             )
+        self._settings = settings
         between_axes = bool(settings.get("between_axes", False))
         distance_mm = settings.get("distance_mm", 100.0)
         if between_axes and distance_mm <= 0:
@@ -98,8 +100,26 @@ class DistanceWindow(forms.WPFWindow):
         self.direction_box.SelectedIndex = 1 if settings.get("vertical", False) else 0
         self.measure_box.SelectedIndex = 1 if between_axes else 0
         self.repeat_box.IsChecked = bool(settings.get("repeat", False))
+        self.mode_box.SelectedIndex = 2 if settings.get("by_mark") else 1 if settings.get("copy_mode") else 0
+        self.mode_changed(None, None)
+
+    def mode_changed(self, sender, args):
+        mode = self.mode_box.SelectedIndex
+        for box in (self.direction_box, self.measure_box, self.distance_box):
+            box.IsEnabled = mode == 0
+        self.repeat_box.IsEnabled = mode != 2
+        self.help_spacing.Visibility = Visibility.Collapsed if mode == 2 else Visibility.Visible
+        self.help_mark.Visibility = Visibility.Visible if mode == 2 else Visibility.Collapsed
 
     def run_click(self, sender, args):
+        mode = self.mode_box.SelectedIndex
+        if mode:
+            # Giữ nguyên khoảng cách đã nhớ cho chế độ nhập tay.
+            self.result = dict(DEFAULT_SETTINGS)
+            self.result.update(self._settings)
+            self.result.update(copy_mode=mode == 1, by_mark=mode == 2, repeat=bool(self.repeat_box.IsChecked))
+            self._save_and_close()
+            return
         between_axes = self.measure_box.SelectedIndex == 1
         try:
             distance = _parse_distance_mm(self.distance_box.Text, between_axes)
@@ -111,7 +131,12 @@ class DistanceWindow(forms.WPFWindow):
             "vertical": self.direction_box.SelectedIndex == 1,
             "between_axes": between_axes,
             "repeat": bool(self.repeat_box.IsChecked),
+            "copy_mode": False,
+            "by_mark": False,
         }
+        self._save_and_close()
+
+    def _save_and_close(self):
         try:
             save_settings(SETTINGS_KEY, self.result)
         except Exception as ex:
@@ -122,20 +147,36 @@ class DistanceWindow(forms.WPFWindow):
         self.Close()
 
 
-def _line_info(elem):
-    if elem is None:
-        raise ValueError("Một tuyến đã bị Revit xóa trong lúc xử lý.")
-    loc = elem.Location
-    if not isinstance(loc, DB.LocationCurve) or not isinstance(loc.Curve, DB.Line):
-        raise ValueError("Phần tử {} không phải tuyến thẳng.".format(elem.Id.Value))
-    line = loc.Curve
-    start, end = line.GetEndPoint(0), line.GetEndPoint(1)
+def _xyz_tuple(point):
+    return (point.X, point.Y, point.Z)
+
+
+def _aligned_info(elem, info, direction):
+    """Nắn tuyến vệ tinh song song tuyến mốc (giữ trung điểm, station hai đầu)."""
+    if direction.CrossProduct(info["direction"]).GetLength() <= PARALLEL_TOL:
+        return info
+    start, end, angle = align_segment(
+        _xyz_tuple(info["start"]), _xyz_tuple(info["end"]), _xyz_tuple(direction))
+    if angle > MAX_ALIGN_DEG:
+        raise ValueError("Tuyến {} lệch {:.1f}° so với tuyến mốc (tự nắn song song tối đa {:.0f}°)."
+                         .format(elem.Id.Value, angle, MAX_ALIGN_DEG))
+    start, end = DB.XYZ(*start), DB.XYZ(*end)
     delta = end.Subtract(start)
     if delta.GetLength() <= POSITION_TOL:
-        raise ValueError("Tuyến {} quá ngắn.".format(elem.Id.Value))
+        raise ValueError("Tuyến {} quá ngắn sau khi nắn song song.".format(elem.Id.Value))
+    new_direction = delta.Normalize()
+    # Xoay hệ trục tiết diện theo tuyến đã nắn để đo mép duct/tray đúng sau khi nắn.
+    axis = info["direction"].CrossProduct(new_direction)
+    rotation = DB.Transform.CreateRotation(
+        axis.Normalize(), info["direction"].AngleTo(new_direction))
     return {"start": start, "end": end,
             "middle": start.Add(end).Multiply(0.5),
-            "direction": delta.Normalize()}
+            "direction": new_direction, "aligned": True, "rotation": rotation}
+
+
+def _plan_item(elem, info, vector):
+    return {"id": elem.Id, "vector": vector, "aligned": bool(info.get("aligned")),
+            "start": info["start"].Add(vector), "end": info["end"].Add(vector)}
 
 
 def _spacing_axes(direction, vertical):
@@ -155,80 +196,20 @@ def _spacing_axes(direction, vertical):
     return move_axis, measure_axis, perpendicular.Normalize(), scale
 
 
-def _positive_param(elem, names):
-    for name in names:
-        bip = getattr(DB.BuiltInParameter, name, None)
-        if bip is None:
-            continue
-        param = elem.get_Parameter(bip)
-        if param is not None and param.HasValue:
-            value = param.AsDouble()
-            if value > 0:
-                return value
-    return None
-
-
-def _section_connector(elem):
-    for connector in elem.ConnectorManager.Connectors:
-        if connector.ConnectorType == DB.ConnectorType.End:
-            return connector
-    raise ValueError("Không đọc được tiết diện tuyến {}.".format(elem.Id.Value))
-
-
-def _half_size(elem, section_axis, scale):
-    """Nửa kích thước thân tuyến chiếu theo phương đo; không gồm bảo ôn."""
-    if isinstance(elem, Pipe):
-        diameter = _positive_param(elem, ("RBS_PIPE_OUTER_DIAMETER", "RBS_PIPE_DIAMETER_PARAM"))
-    elif isinstance(elem, Conduit):
-        diameter = _positive_param(elem, ("RBS_CONDUIT_OUTER_DIAM_PARAM", "RBS_CONDUIT_DIAMETER_PARAM"))
-    elif isinstance(elem, Duct):
-        diameter = _positive_param(elem, ("RBS_CURVE_DIAMETER_PARAM",))
-    else:
-        diameter = None
-    if diameter is not None:
-        return diameter / (2.0 * scale)
-    if isinstance(elem, (Pipe, Conduit)):
-        raise ValueError("Không đọc được đường kính tuyến {}.".format(elem.Id.Value))
-    if isinstance(elem, CableTray):
-        width = _positive_param(elem, ("RBS_CABLETRAY_WIDTH_PARAM",))
-        height = _positive_param(elem, ("RBS_CABLETRAY_HEIGHT_PARAM",))
-    else:
-        width = _positive_param(elem, ("RBS_CURVE_WIDTH_PARAM",))
-        height = _positive_param(elem, ("RBS_CURVE_HEIGHT_PARAM",))
-    if width is None or height is None:
-        raise ValueError("Không đọc được rộng/cao tuyến {}.".format(elem.Id.Value))
-
-    connector = _section_connector(elem)
-    system = connector.CoordinateSystem
-    projected_width = width * abs(section_axis.DotProduct(system.BasisX))
-    projected_height = height * abs(section_axis.DotProduct(system.BasisY))
-    if connector.Shape == DB.ConnectorProfileType.Oval:
-        span = math.hypot(projected_width, projected_height)
-    else:
-        span = projected_width + projected_height
-    if span <= POSITION_TOL:
-        raise ValueError("Không xác định được hướng tiết diện tuyến {}.".format(elem.Id.Value))
-    return span / (2.0 * scale)
-
-
 def _build_plan(reference, targets, options):
-    ref_info = _line_info(reference)
+    ref_info = line_info(reference)
     direction = ref_info["direction"]
     move_axis, measure_axis, section_axis, scale = _spacing_axes(direction, options["vertical"])
     between_axes = options["between_axes"]
-    reference_half = 0.0 if between_axes else _half_size(reference, section_axis, scale)
+    reference_half = 0.0 if between_axes else half_size(reference, section_axis, scale)
     sides = {-1: [], 1: []}
     for elem in targets:
-        if elem.Pinned:
-            raise ValueError("Tuyến {} đang Pin; hãy bỏ Pin trước.".format(elem.Id.Value))
-        if elem.GroupId.Value != DB.ElementId.InvalidElementId.Value:
-            raise ValueError("Tuyến {} thuộc Group; không thể dịch riêng.".format(elem.Id.Value))
-        info = _line_info(elem)
-        if direction.CrossProduct(info["direction"]).GetLength() > PARALLEL_TOL:
-            raise ValueError("Tuyến {} không song song trong 3D với tuyến mốc.".format(elem.Id.Value))
+        check_movable(elem)
+        info = _aligned_info(elem, line_info(elem), direction)
         offset = info["middle"].Subtract(ref_info["middle"]).DotProduct(measure_axis)
         side = -1 if offset < -POSITION_TOL else 1
-        half = 0.0 if between_axes else _half_size(elem, section_axis, scale)
+        half = 0.0 if between_axes else half_size(
+            elem, section_axis, scale, info.get("rotation"))
         sides[side].append((max(0.0, side * offset), elem.Id.Value, elem, info, half, offset))
 
     plan = []
@@ -239,15 +220,71 @@ def _build_plan(reference, targets, options):
         for _, _, elem, info, half, offset in sorted(sides[side], key=lambda row: (row[0], row[1])):
             desired += distance + previous_half + half
             vector = move_axis.Multiply(side * desired - offset)
-            plan.append({"id": elem.Id, "vector": vector,
-                         "start": info["start"].Add(vector),
-                         "end": info["end"].Add(vector)})
+            plan.append(_plan_item(elem, info, vector))
             previous_half = half
     return ref_info, plan
 
 
+def _section_frame(direction):
+    # Chuẩn hóa chiều tuyến để hai cụm vẽ ngược chiều vẫn có cùng trái/phải.
+    if direction.X < -PARALLEL_TOL or (abs(direction.X) <= PARALLEL_TOL and direction.Y < 0):
+        direction = direction.Negate()
+    horizontal = DB.XYZ(-direction.Y, direction.X, 0.0)
+    if horizontal.GetLength() <= PARALLEL_TOL:
+        raise ValueError("Copy khoảng cách chưa hỗ trợ tuyến thẳng đứng.")
+    horizontal = horizontal.Normalize()
+    upward = direction.CrossProduct(horizontal).Normalize()
+    if upward.Z < 0:
+        upward = upward.Negate()
+    return horizontal, upward
+
+
+def _cluster_items(elements, check_movable_except=None):
+    """Tọa độ mặt cắt (u, v) và nửa kích thước của một cụm tuyến song song."""
+    first = line_info(elements[0])["direction"]
+    horizontal, upward = _section_frame(first)
+    items, infos = [], {}
+    for elem in elements:
+        if check_movable_except is not None and elem.Id.Value != check_movable_except:
+            check_movable(elem)
+        # Tuyến đầu (tuyến mốc khi dàn) giữ nguyên; tuyến hơi xiên được nắn theo nó.
+        info = _aligned_info(elem, line_info(elem), first)
+        middle = info["middle"]
+        items.append({"id": elem.Id.Value,
+                      "u": middle.DotProduct(horizontal), "v": middle.DotProduct(upward),
+                      "hu": half_size(elem, horizontal, 1.0, info.get("rotation")),
+                      "hv": half_size(elem, upward, 1.0, info.get("rotation"))})
+        infos[elem.Id.Value] = info
+    return items, infos, horizontal, upward
+
+
+def _build_copy_plan(reference, targets, pattern):
+    elements = [reference] + list(targets)
+    items, infos, horizontal, upward = _cluster_items(elements, reference.Id.Value)
+    moves = plan_copy(pattern, items, reference.Id.Value)
+    plan = []
+    for elem in targets:
+        du, dv = moves[elem.Id.Value]
+        info = infos[elem.Id.Value]
+        vector = horizontal.Multiply(du).Add(upward.Multiply(dv))
+        plan.append(_plan_item(elem, info, vector))
+    return infos[reference.Id.Value], plan
+
+
+def _pick_pattern(preselected):
+    if len(preselected) >= 2:
+        elements = preselected
+    else:
+        references = uidoc.Selection.PickObjects(
+            UI.Selection.ObjectType.Element, MepCurveFilter(allow_pinned=True),
+            "Chọn cụm tuyến MẪU để copy khoảng cách, rồi bấm Finish (ESC để thoát)")
+        elements = [doc.GetElement(item.ElementId) for item in references]
+    items = _cluster_items(elements)[0]
+    return source_pattern(items)
+
+
 def _assert_endpoints(elem, start, end):
-    actual = _line_info(elem)
+    actual = line_info(elem)
     direct_error = max(actual["start"].DistanceTo(start), actual["end"].DistanceTo(end))
     reverse_error = max(actual["start"].DistanceTo(end), actual["end"].DistanceTo(start))
     if min(direct_error, reverse_error) > POSITION_TOL:
@@ -262,7 +299,8 @@ def _validate_result(reference, ref_info, plan):
 
 
 def _apply_plan(reference, ref_info, plan):
-    changes = [item for item in plan if item["vector"].GetLength() > POSITION_TOL]
+    changes = [item for item in plan
+               if item["aligned"] or item["vector"].GetLength() > POSITION_TOL]
     if not changes:
         return 0
     with revit.TransactionGroup("[GEN] Set Distance"):
@@ -275,7 +313,12 @@ def _apply_plan(reference, ref_info, plan):
             failure_options.SetClearAfterRollback(True)
             tx.SetFailureHandlingOptions(failure_options)
             for item in changes:
-                DB.ElementTransformUtils.MoveElement(doc, item["id"], item["vector"])
+                if item["aligned"]:
+                    # Nắn + dời trong một bước: đặt lại trục; phụ kiện nối hai đầu tự theo.
+                    doc.GetElement(item["id"]).Location.Curve = DB.Line.CreateBound(
+                        item["start"], item["end"])
+                else:
+                    DB.ElementTransformUtils.MoveElement(doc, item["id"], item["vector"])
             doc.Regenerate()
             _validate_result(reference, ref_info, plan)
             if tx.Commit() != DB.TransactionStatus.Committed:
@@ -313,12 +356,27 @@ def _run():
         forms.alert("Hãy mở một project Revit để chạy lệnh.", title=TITLE)
         return
     preselected = [doc.GetElement(item) for item in uidoc.Selection.GetElementIds()]
-    preselected = [item for item in preselected if isinstance(item, VALID_TYPES)]
+    preselected = [item for item in preselected if isinstance(item, RUNS)]
     window = DistanceWindow()
     window.ShowDialog()
     options = window.result
     if options is None:
         return
+    if options["by_mark"]:
+        spacing_mark_runner.run(uidoc, preselected)
+        return
+
+    pattern = None
+    if options.get("copy_mode"):
+        try:
+            pattern = _pick_pattern(preselected)
+        except OperationCanceledException:
+            return
+        except Exception as ex:
+            forms.alert("{}".format(ex), title=TITLE)
+            return
+        # Nhóm chọn sẵn (nếu có) là cụm mẫu, không dùng lại làm cụm đích.
+        preselected = []
 
     while True:
         try:
@@ -332,14 +390,23 @@ def _run():
             targets = _pick_targets(reference_id, selected)
             if not targets:
                 raise ValueError("Chưa chọn tuyến cần dịch chuyển ngoài tuyến mốc.")
-            ref_info, plan = _build_plan(reference, targets, options)
+            if pattern is not None:
+                ref_info, plan = _build_copy_plan(reference, targets, pattern)
+            else:
+                ref_info, plan = _build_plan(reference, targets, options)
             count = _apply_plan(reference, ref_info, plan)
-            direction = "đứng" if options["vertical"] else "ngang"
-            measure = "tim–tim" if options["between_axes"] else "mép–mép"
-            message = "Đã dàn {} tuyến: {} mm, {}, {}.".format(
-                count, options["distance_mm"], direction, measure)
+            aligned = sum(1 for item in plan if item["aligned"])
+            if pattern is not None:
+                message = "Đã dàn {} tuyến theo khoảng cách cụm mẫu.".format(count)
+            else:
+                direction = "đứng" if options["vertical"] else "ngang"
+                measure = "tim–tim" if options["between_axes"] else "mép–mép"
+                message = "Đã dàn {} tuyến: {} mm, {}, {}.".format(
+                    count, options["distance_mm"], direction, measure)
             if count == 0:
                 message = "Các tuyến đã đúng khoảng cách yêu cầu (sai số dưới 0,1 mm)."
+            elif aligned:
+                message += " Đã nắn {} tuyến xiên cho song song tuyến mốc.".format(aligned)
             logger.info(message)
             if not options["repeat"]:
                 forms.alert(message, title=TITLE)

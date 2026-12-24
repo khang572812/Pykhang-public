@@ -1,0 +1,87 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Gợi ý tuyến"
+        Width="1240" Height="780" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
+        Background="#1E1E2D" FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="350"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Background="#181825">
+            <StackPanel x:Name="pnl_cards" Orientation="Horizontal" Margin="10,10,0,10"/>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="1" Background="#FFFFFF">
+            <TextBlock x:Name="lbl_plan" DockPanel.Dock="Top" Foreground="#1E293B" FontSize="13" FontWeight="SemiBold"
+                       Margin="14,10,14,4" TextWrapping="Wrap"/>
+            <Canvas x:Name="board" Background="#FFFFFF" ClipToBounds="True" SizeChanged="board_size"/>
+        </DockPanel>
+
+        <DockPanel Grid.Column="1" Grid.RowSpan="2" Background="#1E1E2D">
+            <StackPanel DockPanel.Dock="Top" Margin="14,12,14,6">
+                <TextBlock x:Name="lbl_name" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="lbl_note" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <TextBlock Text="Từ trên xuống trên hình · tick để giữ nguyên chỗ" Foreground="#94A3B8" Margin="0,10,0,0"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="14,8,14,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="90"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition/>
+                        <RowDefinition/>
+                        <RowDefinition/>
+                        <RowDefinition/>
+                        <RowDefinition/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Đáy dầm (m, tính từ sàn)" VerticalAlignment="Center"/>
+                    <TextBox x:Name="txt_beam" Grid.Column="1" Margin="0,3"/>
+                    <TextBlock Text="Thông thủy phải giữ (m)" Grid.Row="1" VerticalAlignment="Center"/>
+                    <TextBox x:Name="txt_clear" Grid.Row="1" Grid.Column="1" Margin="0,3"/>
+                    <TextBlock Text="Bề rộng hành lang (mm)" Grid.Row="2" VerticalAlignment="Center"/>
+                    <TextBox x:Name="txt_wide" Grid.Row="2" Grid.Column="1" Margin="0,3"/>
+                    <TextBlock Text="Khe đứng giữa hai máng (mm)" Grid.Row="3" VerticalAlignment="Center"/>
+                    <TextBox x:Name="txt_tray" Grid.Row="3" Grid.Column="1" Margin="0,3"
+                             ToolTip="Luật chung 175. Số riêng của dự án nhập ở đây, máy nhớ theo dự án."/>
+                    <TextBlock Text="Mặt trần (m, trống = không trần)" Grid.Row="4" VerticalAlignment="Center"/>
+                    <TextBox x:Name="txt_fcl" Grid.Row="4" Grid.Column="1" Margin="0,3"
+                             ToolTip="Tính từ sàn, tự đọc từ model. Tuyến cách trần 100, PCCC cách 150 theo luật chung."/>
+                </Grid>
+                <Button x:Name="btn_calc" Content="Tính lại" Margin="0,8,0,0"
+                        Style="{DynamicResource PrimaryButtonStyle}" Click="calc_click"/>
+                <Button x:Name="btn_read" Content="Đọc phần đang chọn trong Revit" Margin="0,6,0,0"
+                        Style="{DynamicResource SecondaryButtonStyle}" Click="read_click"/>
+                <TextBlock Text="Lưu cách đang có trong model làm mẫu · ghi chú nếu cần" Foreground="#94A3B8" Margin="0,12,0,0"/>
+                <TextBox x:Name="txt_sample" Margin="0,3" TextWrapping="Wrap" MaxHeight="54"
+                         ToolTip="Vì sao xếp như vậy, ví dụ: busway đặt trước, máng nhường. Không bắt buộc."/>
+                <Grid Margin="0,3,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btn_sample" Content="Lưu mẫu" Margin="0,0,3,0"
+                            Style="{DynamicResource PrimaryButtonStyle}" Click="sample_click"/>
+                    <Button x:Name="btn_review" Grid.Column="1" Content="Duyệt mẫu" Margin="3,0,0,0"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="review_click"/>
+                </Grid>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="#181825">
+                <StackPanel x:Name="pnl_runs"/>
+            </ScrollViewer>
+        </DockPanel>
+
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="#181825" Padding="14,6">
+            <TextBlock x:Name="lbl_status" Foreground="#94A3B8" TextWrapping="Wrap"/>
+        </Border>
+    </Grid>
+</Window>

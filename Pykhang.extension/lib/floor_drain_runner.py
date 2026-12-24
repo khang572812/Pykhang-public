@@ -6,7 +6,6 @@ Module Động cơ Kết nối Phễu Thu Sàn (Floor Drain Runner) cho Pykhang.
 Sử dụng giải thuật mặt phẳng cắt 3D (Plane.CreateByNormalAndOrigin + line_intersect_plane) chuẩn KeyMEP.
 """
 
-import itertools
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
@@ -40,27 +39,6 @@ class PipeSelectionFilter(UI.Selection.ISelectionFilter):
 
 # Shared recorder: deletes warnings, keeps error text + ids, rolls back on errors.
 WarningSwallower = failure_log.FailureRecorder
-
-
-def make_tee_safe(doc, p1, p2, p_branch, pt):
-    c1 = conn_utils.find_nearest_connector(p1, pt, open_only=True)
-    c2 = conn_utils.find_nearest_connector(p2, pt, open_only=True)
-    c3 = conn_utils.find_nearest_connector(p_branch, pt, open_only=True)
-    if not (c1 and c2 and c3):
-        raise Exception("Không tìm đủ 3 cổng hở để tạo Tê trên ống thoát.")
-    for perm in itertools.permutations([c1, c2, c3]):
-        st = DB.SubTransaction(doc)
-        st.Start()
-        try:
-            tee = doc.Create.NewTeeFitting(perm[0], perm[1], perm[2])
-            if tee:
-                st.Commit()
-                doc.Regenerate()
-                return tee
-            st.RollBack()
-        except Exception:
-            st.RollBack()
-    return doc.Create.NewTeeFitting(c1, c2, c3)
 
 
 def run_connect_fd(uidoc, direct_mode=True):
@@ -141,14 +119,14 @@ def run_connect_fd(uidoc, direct_mode=True):
                     doc.Regenerate()
                     pipe_m2 = doc.GetElement(new_m_id)
 
-                    make_tee_safe(doc, pipe, pipe_m2, pipe_arm, pt_proj)
+                    conn_utils.make_tee_at_point(doc, pipe, pipe_m2, pipe_arm, pt_proj, "Tê trên ống thoát")
                 else:
                     conn_utils.ensure_point_on_pipe_for_break(pipe, pt_proj, margin_ft=mm_to_feet(50.0))
                     new_m_id = PlumbingUtils.BreakCurve(doc, pipe.Id, pt_proj)
                     doc.Regenerate()
                     pipe_m2 = doc.GetElement(new_m_id)
 
-                    make_tee_safe(doc, pipe, pipe_m2, pipe_drop, pt_proj)
+                    conn_utils.make_tee_at_point(doc, pipe, pipe_m2, pipe_drop, pt_proj, "Tê trên ống thoát")
 
                 t.Commit()
                 logger.info("Connect Floor Drain thanh cong!")

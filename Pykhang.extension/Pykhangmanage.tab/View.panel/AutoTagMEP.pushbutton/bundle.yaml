@@ -1,0 +1,6 @@
+title: "AutoTag MEP"
+tooltip: "Tạo và căn lại tag ống nước, ống gió, máng cáp và phụ kiện ống theo view trên Revit 2025."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025
+max_revit_version: 2025

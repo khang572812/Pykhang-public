@@ -1,0 +1,6 @@
+title: "Dim MEP"
+tooltip: "Ghi kích thước vị trí tuyến (từ trục, tường, tuyến khác) hoặc dọc tuyến qua các mối nối, cho ống nước, ống gió, máng cáp, conduit."
+author: Pykhang
+context: doc-project
+min_revit_version: 2025
+max_revit_version: 2025

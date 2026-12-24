@@ -1,0 +1,9 @@
+title: "Xuất\nREEMEBIM"
+tooltip: >-
+  Xuất trực tiếp view 3D đang mở sang file .reemebim v1 độc lập, mở nhanh và ngoại tuyến
+  trong REEME BIM VIEW. Giữ màu theo view, UniqueId, ElementId, tham số, mesh dùng chung và
+  tọa độ link. Shift+Click để đổi thư mục lưu và xuất lại toàn bộ. Chỉ đọc model.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025
+max_revit_version: 2025

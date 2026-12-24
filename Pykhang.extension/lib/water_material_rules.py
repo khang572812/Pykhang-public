@@ -637,6 +637,20 @@ def _extensible_schema(create=False):
         return None
 
 
+def repair_text(value):
+    """Undo UTF-8 text once stored as Latin-1 ("á»\x90ng" -> "Ống"), at any depth; good text is unchanged."""
+    if isinstance(value, dict):
+        return dict((repair_text(key), repair_text(item)) for key, item in value.items())
+    if isinstance(value, list):
+        return [repair_text(item) for item in value]
+    if isinstance(value, text_type) and any(u"\x80" <= char <= u"\xff" for char in value):
+        try:
+            return value.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
+    return value
+
+
 def read_project(doc):
     """
     Đọc cấu hình vật tư hệ nước lưu trong ProjectInformation của tài liệu Revit.
@@ -665,7 +679,7 @@ def read_project(doc):
     try:
         res = json.loads(raw_json)
         if isinstance(res, dict):
-            return res
+            return repair_text(res)
         raise ValueError("Dữ liệu ExtensibleStorage không phải là đối tượng JSON (dictionary).")
     except Exception as ex:
         raise ValueError("Lỗi cấu trúc dữ liệu ExtensibleStorage hỏng: {}".format(ex))
@@ -686,6 +700,7 @@ def save_project(doc, water_payload):
         if schema is None:
             raise ValueError("Không thể tạo Schema ExtensibleStorage cho PykhangWaterMaterialV1.")
 
+        water_payload = repair_text(water_payload)
         entity = Entity(schema)
         json_str = dumps_ascii(water_payload, indent=2, sort_keys=True)
         entity.Set[String]("Payload", json_str)

@@ -455,13 +455,61 @@ def dist_point_to_seg_2d(pt, a, b):
 
 
 def segment_in_crop_2d(a, b, crop_box):
-    """Return True if at least one endpoint of segment a-b lies inside crop_box (min_x, min_y, max_x, max_y)."""
+    """Return True if segment a-b touches crop_box (min_x, min_y, max_x, max_y) in plan.
+
+    A segment crossing the box with both ends outside counts too (Liang-Barsky clip test).
+    """
     if not crop_box:
         return True
     min_x, min_y, max_x, max_y = crop_box
-    in_a = (min_x <= a[0] <= max_x) and (min_y <= a[1] <= max_y)
-    in_b = (min_x <= b[0] <= max_x) and (min_y <= b[1] <= max_y)
-    return in_a or in_b
+    dx = b[0] - a[0]
+    dy = b[1] - a[1]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, a[0] - min_x), (dx, max_x - a[0]), (-dy, a[1] - min_y), (dy, max_y - a[1])):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return False
+            continue
+        t = q / p
+        if p < 0.0:
+            if t > t1:
+                return False
+            t0 = max(t0, t)
+        else:
+            if t < t0:
+                return False
+            t1 = min(t1, t)
+    return t0 <= t1
+
+
+def polyline_in_crop_2d(pts, crop_box):
+    """True if any edge of the polyline `pts` touches crop_box (see segment_in_crop_2d)."""
+    if not crop_box:
+        return True
+    pts = list(pts or ())
+    if len(pts) == 1:
+        return segment_in_crop_2d(pts[0], pts[0], crop_box)
+    return any(segment_in_crop_2d(pts[k], pts[k + 1], crop_box) for k in range(len(pts) - 1))
+
+
+def crop_scan(scan, crop_box):
+    """The part of a whole-drawing scan inside crop_box, same as scanning with that crop_box.
+
+    Lets the dialog scan the CAD once and cut any picked area out of it. `scan` is not changed.
+    """
+    if not crop_box:
+        return scan
+    segments = [s for s in scan["segments"] if segment_in_crop_2d(s["a"], s["b"], crop_box)]
+    min_x, min_y, max_x, max_y = crop_box
+    texts = [t for t in scan["texts"]
+             if any(min_x <= p[0] <= max_x and min_y <= p[1] <= max_y
+                    for p in (t["pt"], t.get("leader_pt") or t["pt"]))]
+    return {
+        "segments": segments,
+        "polylines": [p for p in scan["polylines"] if polyline_in_crop_2d(p["points"], crop_box)],
+        "texts": texts,
+        "by_layer": summarize_segments_by_layer(segments),
+    }
 
 
 def summarize_segments_by_layer(segments):
@@ -732,20 +780,26 @@ def cluster_pipe_knots(endpoints, knit_mm=5.0):
         gkey = _group_key(ep)
         group = [ep]
         group_pipes = set([ep["pipe_idx"]])
-        queue = [ep]
-        while queue:
-            cur = queue.pop(0)
-            for j in range(len(endpoints)):
-                if used[j]:
-                    continue
-                ej = endpoints[j]
-                if _group_key(ej) != gkey or ej["pipe_idx"] in group_pipes:
-                    continue
-                if mep_tools_core.vec_dist(cur["pt"], ej["pt"]) <= tol_ft:
-                    used[j] = True
-                    group_pipes.add(ej["pipe_idx"])
-                    group.append(ej)
-                    queue.append(ej)
+        # Closest first; a member must lie within tol of EVERY member already in the knot, so
+        # A-B-C chains (A far from C) no longer merge two nearby joints into one bogus tee.
+        cands = []
+        for j in range(len(endpoints)):
+            if used[j]:
+                continue
+            ej = endpoints[j]
+            if _group_key(ej) != gkey:
+                continue
+            d = mep_tools_core.vec_dist(ep["pt"], ej["pt"])
+            if d <= tol_ft:
+                cands.append((d, j))
+        for _, j in sorted(cands):
+            ej = endpoints[j]
+            if ej["pipe_idx"] in group_pipes:
+                continue
+            if all(mep_tools_core.vec_dist(g["pt"], ej["pt"]) <= tol_ft for g in group):
+                used[j] = True
+                group_pipes.add(ej["pipe_idx"])
+                group.append(ej)
         if len(group) >= 2:
             knots.append(group)
     return knots
@@ -1195,6 +1249,10 @@ def pair_parallel_duct_runs(segments, existing_runs=None,
             "len_mm": l_mm,
         })
 
+    same_layer = {}
+    for k, lk in enumerate(cand):
+        same_layer.setdefault(lk["layer"].lower(), []).append(k)
+
     used = [False] * len(cand)
     runs = []
     margin = mm_to_feet(40.0)
@@ -1211,9 +1269,9 @@ def pair_parallel_duct_runs(segments, existing_runs=None,
 
         # Parallel lines of this layer within duct width of li: (index, signed offset, span along li).
         near = []
-        for k in range(len(cand)):
+        for k in same_layer[li["layer"].lower()]:
             lk = cand[k]
-            if k == i or lk["layer"].lower() != li["layer"].lower():
+            if k == i:
                 continue
             if abs(li["dir"][0] * lk["dir"][0] + li["dir"][1] * lk["dir"][1]) < 0.996:
                 continue
@@ -1477,15 +1535,30 @@ def run_outline(run):
     return [(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)]
 
 
-def _has_corner_diagonal(corners, segments, tol_ft):
-    """True when a line runs corner to corner across the outline (the X of a riser or damper)."""
-    for s in segments:
-        p, q = s["a"], s["b"]
-        for i, j in ((0, 2), (1, 3)):
-            ci, cj = corners[i], corners[j]
-            if ((dist_2d(p, ci) <= tol_ft and dist_2d(q, cj) <= tol_ft)
-                    or (dist_2d(p, cj) <= tol_ft and dist_2d(q, ci) <= tol_ft)):
-                return True
+_END_CELL_FT = 1.0
+
+
+def _end_grid(segments):
+    """Bucket each segment under both its ends: {cell: [(this end, other end)]}."""
+    grid = {}
+    for s in segments or ():
+        for p, q in ((s["a"], s["b"]), (s["b"], s["a"])):
+            cell = (int(math.floor(p[0] / _END_CELL_FT)), int(math.floor(p[1] / _END_CELL_FT)))
+            grid.setdefault(cell, []).append((p, q))
+    return grid
+
+
+def _has_corner_diagonal(corners, ends, tol_ft):
+    """True when a line runs corner to corner across the outline (the X of a riser or damper).
+
+    `ends` is an `_end_grid` dict; `tol_ft` must stay below its cell size."""
+    for ci, cj in ((corners[0], corners[2]), (corners[1], corners[3])):
+        cx, cy = int(math.floor(ci[0] / _END_CELL_FT)), int(math.floor(ci[1] / _END_CELL_FT))
+        for x in (cx - 1, cx, cx + 1):
+            for y in (cy - 1, cy, cy + 1):
+                for p, q in ends.get((x, y), ()):
+                    if dist_2d(p, ci) <= tol_ft and dist_2d(q, cj) <= tol_ft:
+                        return True
     return False
 
 
@@ -1517,13 +1590,14 @@ def drop_symbol_runs(runs, segments, texts, tol_mm=50.0, reach_mm=3000.0, stats=
                 if parsed and parsed["shape"] == "rect" else None)
         labels.append((kind, size, t.get("leader_pt") or t["pt"]))
 
+    seg_ends = _end_grid(segments)
     kept = []
     for r in runs:
         corners = run_outline(r)
         length_mm = feet_to_mm(dist_2d(r["a"], r["b"]))
         own = tuple(sorted((r.get("w_mm") or 0.0, length_mm)))
         reason = None
-        if _has_corner_diagonal(corners, segments or (), tol):
+        if _has_corner_diagonal(corners, seg_ends, tol):
             reason = "symbol_cross"
         else:
             for kind, size, pt in labels:
@@ -3391,6 +3465,13 @@ def build_pipe_preview_model(chains, cfg, nominal_sizes=None, existing_lines=Non
     knit_mm = float((cfg or {}).get("knit_mm") or 5.0)
     sizes = sorted(float(s) for s in (nominal_sizes or ()) if s and s > 0.0)
     ch_ovs = chain_overrides or {}
+    # Absolute centre Z, as the build uses: level elevation + entered elevation + ref offset.
+    base_z_ft = float((cfg or {}).get("base_z_ft") or 0.0)
+    outer_map = (cfg or {}).get("outer_map") or {}
+
+    def _centre_z_ft(elev_mm, elev_ref, dia_mm):
+        outer = outer_map.get(round(dia_mm, 1)) or dia_mm
+        return base_z_ft + mm_to_feet(elev_mm + center_offset_mm(elev_ref, outer))
 
     items = []
     endpoints = []
@@ -3446,7 +3527,7 @@ def build_pipe_preview_model(chains, cfg, nominal_sizes=None, existing_lines=Non
 
         is_dup = False
         if existing_lines:
-            z_ft = mm_to_feet(elev_mm)
+            z_ft = _centre_z_ft(elev_mm, elev_ref, dia_mm)
             seg_hits = 0
             seg_total = 0
             for k in range(len(pts) - 1):
@@ -3499,7 +3580,8 @@ def build_pipe_preview_model(chains, cfg, nominal_sizes=None, existing_lines=Non
         })
 
         if status not in ("skip", "dup"):
-            z_ft = mm_to_feet(elev_mm)
+            # Knots only need a shared Z per elevation; a per-size ref offset would split tees.
+            z_ft = base_z_ft + mm_to_feet(elev_mm)
             for k in range(len(pts) - 1):
                 a, b = pts[k], pts[k + 1]
                 seg_ft = dist_2d(a, b)

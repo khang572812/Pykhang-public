@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Placement.cs" Link="Placement.cs"/>
+    <Compile Include="../src/Racks.cs" Link="Racks.cs"/>
+  </ItemGroup>
+</Project>

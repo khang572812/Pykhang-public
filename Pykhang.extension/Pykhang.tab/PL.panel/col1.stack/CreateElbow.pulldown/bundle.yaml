@@ -1,5 +1,5 @@
 title: "Create Elbow"
-tooltip: "Tạo và chuyển đổi góc cút chuyển hướng (2 Pipes To Elbow 45, 45 To 90, 90 To 45, Elbow 45 Up/Down, Elbow 90 Up/Down)."
+tooltip: "Tạo và chuyển đổi góc cút chuyển hướng (2 Pipes To Elbow 45, 45 To 90, 90 To 45, Elbow 45 Up/Down, Elbow 90 Up/Down/Left/Right)."
 author: "Pykhang"
 layout:
   - 2PipesToElbow45
@@ -9,4 +9,6 @@ layout:
   - Elbow45Down
   - Elbow90Up
   - Elbow90Down
+  - Elbow90Left
+  - Elbow90Right
   - PipeElbow45

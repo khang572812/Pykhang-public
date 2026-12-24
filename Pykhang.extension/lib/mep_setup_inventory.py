@@ -64,17 +64,30 @@ def duct_type_shapes(doc):
     return shapes
 
 
-def collect(doc):
+def support_symbol_ids(doc):
+    """UniqueIds the duct support bands may point to: any loaded type; Support measures the Family itself."""
+    return set(s.UniqueId for s in DB.FilteredElementCollector(doc).OfClass(DB.FamilySymbol))
+
+
+def collect(doc, duct=True, water=True):
+    """A command that builds only ducts or only pipes leaves the other half out."""
     from Autodesk.Revit.DB.Mechanical import MechanicalSystemType
     from Autodesk.Revit.DB.Plumbing import PipingSystemType
-    pipe_sizes = {}
-    for pipe_type in DB.FilteredElementCollector(doc).OfClass(PipeType):
-        pipe_sizes[_name(pipe_type)] = pipe_type_sizes(doc, pipe_type)
-    return {
-        "duct_types": duct_type_revit.catalog(doc),
-        "duct_type_shapes": duct_type_shapes(doc),
-        "duct_fittings": duct_fitting_labels(doc),
-        "pipe_sizes": pipe_sizes,
-        "mechanical_system_types": system_types(doc, MechanicalSystemType),
-        "piping_system_types": system_types(doc, PipingSystemType),
-    }
+    result = {}
+    if duct:
+        result.update({
+            "duct_types": duct_type_revit.catalog(doc),
+            "duct_type_shapes": duct_type_shapes(doc),
+            "duct_fittings": duct_fitting_labels(doc),
+            "support_symbol_ids": support_symbol_ids(doc),
+            "mechanical_system_types": system_types(doc, MechanicalSystemType),
+        })
+    if water:
+        pipe_sizes = {}
+        for pipe_type in DB.FilteredElementCollector(doc).OfClass(PipeType):
+            pipe_sizes[_name(pipe_type)] = pipe_type_sizes(doc, pipe_type)
+        result.update({
+            "pipe_sizes": pipe_sizes,
+            "piping_system_types": system_types(doc, PipingSystemType),
+        })
+    return result

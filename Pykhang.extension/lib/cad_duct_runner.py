@@ -592,6 +592,7 @@ def _place_fans(doc, spots, fan_sym, canvas_sym):
     """
     import fan_placement_runner as fan_runner
     placed, failed, shifted = 0, [], []
+    preflight = {}  # one Fan and one Canvas type here: measure them once
     for duct, (x, y) in spots:
         where = (feet_to_mm(x), feet_to_mm(y))
         if duct is None or not duct.IsValidObject:
@@ -611,7 +612,7 @@ def _place_fans(doc, spots, fan_sym, canvas_sym):
         for shift in shifts:
             try_pt = pt + toward_far * mm_to_feet(shift)
             outcome, err, notes = fan_runner._run_fan_transactions(
-                doc, duct, try_pt, fan_sym, canvas_sym, "center")
+                doc, duct, try_pt, fan_sym, canvas_sym, "center", preflight=preflight)
             if outcome == "committed":
                 placed += 1
                 if shift:
@@ -654,7 +655,8 @@ def execute_duct_from_cad(doc, runs, cfg):
 
 
 class DuctFromCadWindow(forms.WPFWindow):
-    def __init__(self, uidoc, cad_items, rect_types, round_types, sys_types, levels):
+    def __init__(self, uidoc, cad_items, rect_types, round_types, sys_types, levels,
+                 cad_idx=0, crop_box=None, scans=None):
         xaml_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "DuctFromCadWindow.xaml")
         forms.WPFWindow.__init__(self, xaml_path)
         pk_styles.apply(self)
@@ -670,7 +672,8 @@ class DuctFromCadWindow(forms.WPFWindow):
         self.scan_data = None
         self.layer_rows = []
         self.action = None
-        self.crop_box = None
+        self.crop_box = crop_box
+        self.scans = {} if scans is None else scans  # CAD index -> whole-drawing scan, kept while picking areas
         self.layer_map = mep_setting_access.load_layer_map(self.doc, SETTINGS_KEY + "_layers")
         # MEP Setting of the project: classified System Types and their Duct Types (prefill only).
         self.mep_cfg, self.mep_error = None, None
@@ -678,6 +681,8 @@ class DuctFromCadWindow(forms.WPFWindow):
             self.mep_cfg = mep_setting_access.load(self.doc)
         except Exception as ex:
             self.mep_error = u"{}".format(ex)
+        self.setup_notes = ([] if self.mep_cfg is None else
+                            mep_setting_access.setup_notes(self.doc, self.mep_cfg, ("duct_cad",)))
         classified = mep_setting_access.duct_system_names(self.mep_cfg) if self.mep_cfg else []
         if classified:
             kept = [item for item in self.sys_types if item[0] in classified]
@@ -706,7 +711,7 @@ class DuctFromCadWindow(forms.WPFWindow):
         for name, _ in self.cad_items:
             self.cb_cad.Items.Add(name)
         if self.cb_cad.Items.Count > 0:
-            self.cb_cad.SelectedIndex = 0
+            self.cb_cad.SelectedIndex = cad_idx if 0 <= cad_idx < self.cb_cad.Items.Count else 0
 
         for name, _ in self.rect_types:
             self.cb_rect_type.Items.Add(name)
@@ -788,13 +793,16 @@ class DuctFromCadWindow(forms.WPFWindow):
         self.cb_round_type.SelectionChanged += self._update_mep_note
         self._update_mep_note()
 
-        self.do_scan(crop_box=None)
+        self.do_scan(crop_box=self.crop_box)
 
     def do_scan(self, crop_box=None):
-        if self.cb_cad.SelectedIndex < 0 or self.cb_cad.SelectedIndex >= len(self.cad_items):
+        idx = self.cb_cad.SelectedIndex
+        if idx < 0 or idx >= len(self.cad_items):
             return
-        cad_name, imp = self.cad_items[self.cb_cad.SelectedIndex]
-        self.scan_data = scanner.scan_import_geometry(self.doc, imp, crop_box=crop_box)
+        cad_name, imp = self.cad_items[idx]
+        if idx not in self.scans:
+            self.scans[idx] = scanner.scan_import_geometry(self.doc, imp)
+        self.scan_data = core.crop_scan(self.scans[idx], crop_box)
         by_layer = self.scan_data.get("by_layer") or []
         segs = self.scan_data.get("segments") or ()
         polys = self.scan_data.get("polylines") or ()
@@ -911,6 +919,9 @@ class DuctFromCadWindow(forms.WPFWindow):
             if notes:
                 text += u"\n⚠ " + u"\n⚠ ".join(notes)
             warn = bool(notes)
+        if self.setup_notes:
+            text += u"\n⚠ " + u"\n".join(self.setup_notes)
+            warn = True
         box.Text = text
         box.Foreground = BrushConverter().ConvertFromString("#FACC15" if warn else "#94A3B8")
 
@@ -1167,14 +1178,11 @@ def run_duct_from_cad(uidoc):
 
     crop_box = None
     selected_cad_idx = 0
+    scans = {}
 
     while True:
-        win = DuctFromCadWindow(uidoc, cad_items, rect_types, round_types, sys_types, levels)
-        if 0 <= selected_cad_idx < win.cb_cad.Items.Count:
-            win.cb_cad.SelectedIndex = selected_cad_idx
-        if crop_box is not None or selected_cad_idx > 0:
-            win.crop_box = crop_box
-            win.do_scan(crop_box=crop_box)
+        win = DuctFromCadWindow(uidoc, cad_items, rect_types, round_types, sys_types, levels,
+                                cad_idx=selected_cad_idx, crop_box=crop_box, scans=scans)
         win.ShowDialog()
 
         if win.action == "pick_box":

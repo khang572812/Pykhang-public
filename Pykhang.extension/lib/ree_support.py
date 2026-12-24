@@ -10,70 +10,6 @@ WIDTH = 'Chiều rộng'
 THICKNESS = 'REE_Thickness'
 
 
-def parameterize_family(family_doc):
-    """Label only the two beam-profile thickness dimensions; keep defaults at 5 mm."""
-    from pyrevit import revit, DB
-    from unit_converter import mm_to_feet, feet_to_mm
-    manager = family_doc.FamilyManager
-    if any(p.Definition.Name == THICKNESS for p in manager.Parameters):
-        return False
-    dimensions = []
-    for dimension in DB.FilteredElementCollector(family_doc).OfClass(DB.Dimension):
-        try:
-            if dimension.FamilyLabel is not None or abs(feet_to_mm(dimension.Value)-5) > 0.01:
-                continue
-            refs = list(dimension.References)
-            if len(refs) == 2 and all(isinstance(family_doc.GetElement(r.ElementId), DB.CurveElement) for r in refs):
-                dimensions.append(dimension)
-        except Exception:
-            continue
-    if len(dimensions) != 2:
-        raise ValueError('Không nhận diện duy nhất hai kích thước chiều dày của REE V; không chỉnh Family này.')
-    with revit.TransactionGroup('REE V thickness parameter', doc=family_doc):
-        with revit.Transaction('Bind beam thickness dimensions', doc=family_doc):
-            parameter = manager.AddParameter(THICKNESS, DB.GroupTypeId.Geometry, DB.SpecTypeId.Length, True)
-            original_type = manager.CurrentType
-            for family_type in manager.Types:
-                manager.CurrentType = family_type
-                manager.Set(parameter, mm_to_feet(5))
-            manager.CurrentType = original_type
-            for dimension in dimensions:
-                dimension.FamilyLabel = parameter
-            family_doc.Regenerate()
-    return True
-
-
-def upgrade_loaded_family(doc):
-    """Add the contract without replacing project type names or instance overrides."""
-    from pyrevit import revit, DB
-    symbols = [s for s in DB.FilteredElementCollector(doc).OfClass(DB.FamilySymbol) if is_v(s)]
-    if not symbols:
-        return False
-    if any(p.Definition.Name == THICKNESS for p in symbols[0].Family.Parameters):
-        return False
-    # New instance parameters are absent from Family.Parameters in projects;
-    # existing instances provide a cheap check, otherwise inspect the definition.
-    existing = next((e for e in DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance) if is_v(e.Symbol)), None)
-    if existing is not None and existing.LookupParameter(THICKNESS) is not None:
-        return False
-    class PreserveOverrides(DB.IFamilyLoadOptions):
-        def OnFamilyFound(self, familyInUse, overwriteParameterValues):
-            overwriteParameterValues.Value = False
-            return True
-
-        def OnSharedFamilyFound(self, sharedFamily, familyInUse, source, overwriteParameterValues):
-            return False
-    family_doc = doc.EditFamily(symbols[0].Family)
-    try:
-        changed = parameterize_family(family_doc)
-        if changed:
-            with revit.TransactionGroup('[PYKHANG] Bổ sung chiều dày REE V', doc=doc):
-                family_doc.LoadFamily(doc, PreserveOverrides())
-        return changed
-    finally:
-        family_doc.Close(False)
-
-
 def parse_angle(value):
     text = mep_quantity_setup._clean_str(value).replace(',', '.')
     match = re.match(r'^\s*[VvLl]?\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*$', text)
@@ -118,7 +54,7 @@ def apply_dimensions(hanger, rule, span_ft):
                        ('M(ty)', mm_to_feet(rule['rod_mm']))]:
         parameter = hanger.LookupParameter(key)
         if parameter is None or parameter.IsReadOnly or parameter.StorageType != DB.StorageType.Double:
-            raise ValueError('Family REE thiếu tham số Length/Chiều cao/M(ty) ghi được: {}'.format(key))
+            raise ValueError('Family REE thiếu tham số ghi được: {} (nạp lại Family REE V từ thư viện Pykhang).'.format(key))
         units = DB.UnitUtils.GetValidUnits(parameter.Definition.GetDataType())
         if not any(u.Equals(DB.UnitTypeId.Millimeters) for u in units):
             raise ValueError('Tham số REE {} không phải kiểu chiều dài.'.format(key))

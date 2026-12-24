@@ -2,9 +2,5 @@ title: "GEN"
 tooltip: "Các công cụ chung (General MEP Tools): Cấu hình, Giá đỡ, Bảo ôn và Kiểm tra va chạm."
 author: "Pykhang"
 layout:
-  - MepConfig
-  - Support
-  - MultiSupport
-  - AutoInsulation
-  - Insulation
-  - ClashDetect
+  - col1
+  - col2

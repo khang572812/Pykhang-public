@@ -297,8 +297,20 @@ def solve_align_branch_perpendicular(main_origin, main_dir, branch_origin, branc
 
 
 # ---------------------------------------------------------------------------
-# 3. Rotate Clockwise / Anticlockwise 45° (CHC MEP)
+# 3. Rotate Clockwise / Anticlockwise (CHC MEP)
 # ---------------------------------------------------------------------------
+def parse_rotate_angle(text):
+    """Đọc góc xoay (độ) người dùng nhập: "22,5", "22.5°"... Chỉ nhận góc lớn hơn 0 và nhỏ hơn 360."""
+    raw = u"{}".format(text).replace(u"°", u"").replace(u",", u".").strip()
+    try:
+        angle = float(raw)
+    except ValueError:
+        raise ValueError(u"Góc xoay phải là một số, ví dụ 22.5")
+    if not 0.0 < angle < 360.0:
+        raise ValueError(u"Góc xoay phải lớn hơn 0 và nhỏ hơn 360 độ.")
+    return angle
+
+
 def traverse_external_ports(selected_ids, adjacency_fn):
     """Traverse connected subgraph inside selected_ids; collect boundary neighbor ports.
 
@@ -370,11 +382,11 @@ def resolve_rotation_axis(selected_ids, adjacency_fn, is_clockwise):
     if len(external_ports) == 1:
         port = external_ports[0]
         if not port.get("is_round", False):
-            return None, "non_round", u"Không hỗ trợ xoay góc 45° tại đầu nối tiết diện chữ nhật/oval."
+            return None, "non_round", u"Không xoay được tại đầu nối tiết diện chữ nhật/oval, chỉ xoay được quanh đầu nối tròn."
     else:
         p0, p1 = external_ports[0], external_ports[1]
         if not (p0.get("is_round", False) and p1.get("is_round", False)):
-            return None, "non_round", u"Không hỗ trợ xoay góc 45° tại đầu nối tiết diện chữ nhật/oval."
+            return None, "non_round", u"Không xoay được tại đầu nối tiết diện chữ nhật/oval, chỉ xoay được quanh đầu nối tròn."
         if not are_ports_collinear(p0, p1):
             return None, "staggered", u"Hai trục xoay bên ngoài lệch nhau — không thể xoay."
         port = p0 if p0["port_id"] <= p1["port_id"] else p1

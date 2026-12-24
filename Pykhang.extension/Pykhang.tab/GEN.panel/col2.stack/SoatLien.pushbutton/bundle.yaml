@@ -1,0 +1,7 @@
+title: "Soát\nliền"
+tooltip: >-
+  Đang mở mặt bằng: hiện mặt bằng minh họa các chỗ va chạm. Đỏ là MEP vướng dầm, cột; vàng là MEP vướng nhau; kèm ID.
+  Không tính ống mềm. Có chọn sẵn phần tử thì chỉ soát phần đó. Lệnh chỉ đọc, không sửa model.
+author: "Pykhang"
+context: doc-project
+min_revit_version: 2025

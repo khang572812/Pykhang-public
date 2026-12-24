@@ -7,7 +7,6 @@ Module Động cơ Kết nối Thiết bị Vệ sinh (Plumbing Fixture Runner) 
 Sử dụng giải thuật mặt phẳng cắt 3D (Plane.CreateByNormalAndOrigin + line_intersect_plane) chuẩn KeyMEP.
 """
 
-import itertools
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB.Plumbing import Pipe, PlumbingUtils
@@ -57,27 +56,6 @@ def find_sanitary_connector(elem):
         if c.Domain == DB.Domain.DomainPiping and not c.IsConnected:
             return c
     return None
-
-
-def make_tee_safe(doc, p1, p2, p_branch, pt):
-    c1 = conn_utils.find_nearest_connector(p1, pt, open_only=True)
-    c2 = conn_utils.find_nearest_connector(p2, pt, open_only=True)
-    c3 = conn_utils.find_nearest_connector(p_branch, pt, open_only=True)
-    if not (c1 and c2 and c3):
-        raise Exception("Không tìm đủ 3 cổng hở để tạo Tê trên ống thoát.")
-    for perm in itertools.permutations([c1, c2, c3]):
-        st = DB.SubTransaction(doc)
-        st.Start()
-        try:
-            tee = doc.Create.NewTeeFitting(perm[0], perm[1], perm[2])
-            if tee:
-                st.Commit()
-                doc.Regenerate()
-                return tee
-            st.RollBack()
-        except Exception:
-            st.RollBack()
-    return doc.Create.NewTeeFitting(c1, c2, c3)
 
 
 def connect_fixture_to_pipe(uidoc, fixture_type_name="Fixture"):
@@ -155,7 +133,7 @@ def connect_fixture_to_pipe(uidoc, fixture_type_name="Fixture"):
                     doc.Regenerate()
                     pipe_m2 = doc.GetElement(new_m_id)
 
-                    make_tee_safe(doc, pipe, pipe_m2, pipe_arm, pt_proj)
+                    conn_utils.make_tee_at_point(doc, pipe, pipe_m2, pipe_arm, pt_proj, "Tê trên ống thoát")
                 else:
                     # Đâm thẳng trực tiếp
                     conn_utils.ensure_point_on_pipe_for_break(pipe, pt_proj, margin_ft=mm_to_feet(50.0))
@@ -163,7 +141,7 @@ def connect_fixture_to_pipe(uidoc, fixture_type_name="Fixture"):
                     doc.Regenerate()
                     pipe_m2 = doc.GetElement(new_m_id)
 
-                    make_tee_safe(doc, pipe, pipe_m2, pipe_drop, pt_proj)
+                    conn_utils.make_tee_at_point(doc, pipe, pipe_m2, pipe_drop, pt_proj, "Tê trên ống thoát")
 
                 t.Commit()
                 logger.info("Connect {} thanh cong!".format(fixture_type_name))

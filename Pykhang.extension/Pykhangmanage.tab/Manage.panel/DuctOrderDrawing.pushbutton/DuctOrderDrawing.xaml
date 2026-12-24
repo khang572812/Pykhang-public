@@ -81,6 +81,8 @@
             </StackPanel>
           </Grid>
 
+          <TextBlock x:Name="txtSetupNote" Visibility="Collapsed" Foreground="#FBBF24" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
           <Border x:Name="sequenceWarningPanel" Background="#172033" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,8,0,8">
             <StackPanel>
               <TextBlock Text="Thứ tự đánh số cần kiểm tra" Foreground="#FBBF24" FontWeight="Bold"/>

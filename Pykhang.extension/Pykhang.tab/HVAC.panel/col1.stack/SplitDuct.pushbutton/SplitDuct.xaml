@@ -109,6 +109,8 @@
             <!-- 2. Nội dung thiết lập -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="14,8,14,8">
                 <StackPanel>
+                    <TextBlock x:Name="txtSetupNote" Visibility="Collapsed" Foreground="#FBBF24" FontSize="11"
+                               TextWrapping="Wrap" Margin="2,0,2,8"/>
 
                     <!-- Card 1: Phạm vi chọn -->
                     <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
@@ -127,7 +129,7 @@
                     <Border Background="#181825" CornerRadius="6" BorderBrush="#2B2D3C" BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
                         <StackPanel>
                             <TextBlock Text="PHƯƠNG THỨC CHIA ĐỐT (SPLIT OPTION)" Style="{StaticResource SectionTitle}"/>
-                            <RadioButton x:Name="rbMethodMatrix" Content="Theo MepConfig → Ống gió → Gia công" GroupName="Method"
+                            <RadioButton x:Name="rbMethodMatrix" Content="Theo MEP Setting → Quy cách và mối nối ống gió" GroupName="Method"
                                          Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" Cursor="Hand"/>
                             <TextBlock Text="Ưu tiên ma trận hai đầu đã bật trong dự án: L mặt nối–mặt nối, Family mối nối và giới hạn từng đốt. Nếu chưa bật, dùng bảng chiều dài cũ. W là max(W,H)."
                                        Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="20,0,0,8"/>
@@ -209,7 +211,7 @@
                             <CheckBox x:Name="chkEqual" Content="Chia đều các đốt (không vượt L chuẩn)" Foreground="#CBD5E1" Margin="0,8,0,0"/>
                             <CheckBox x:Name="chkStock" Content="Ưu tiên đốt đủ khổ tôn, gom đoạn bù và né chân Tap" IsChecked="True" Foreground="#38BDF8" Margin="0,8,0,0"/>
                             <CheckBox x:Name="chkReverse" Content="Đảo chiều chia / đưa đốt dư về đầu còn lại" Foreground="#CBD5E1" Margin="0,8,0,0"/>
-                            <TextBlock Text="Chế độ đủ khổ không chia đều: giữ nhiều đốt đúng chiều dài khổ nhất, gom phần bù. Né toàn bộ chân Tap; chỉ cho phép cắt qua chân dài hơn khổ, vẫn tránh cổng nối nhánh. Type đã gán trong MEP Config quyết định ống thường/EI; ống EI giữ đúng loại bích. Đảo chiều để đổi phía gom đoạn bù. Xem trước rồi mới áp dụng."
+                            <TextBlock Text="Chế độ đủ khổ không chia đều: giữ nhiều đốt đúng chiều dài khổ nhất, gom phần bù. Né toàn bộ chân Tap; chỉ cho phép cắt qua chân dài hơn khổ, vẫn tránh cổng nối nhánh. Type đã gán trong MEP Setting quyết định ống thường/EI; ống EI giữ đúng loại bích. Đảo chiều để đổi phía gom đoạn bù. Xem trước rồi mới áp dụng."
                                        TextWrapping="Wrap" Foreground="#94A3B8" FontSize="11" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>

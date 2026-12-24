@@ -1,5 +1,5 @@
 title: "Đổi\ntầng"
-tooltip: "Chọn nhóm MEP/Family, chọn tầng đích và giữ nguyên vị trí, vật chủ và kết nối. Family có host chỉ đổi tham số tầng ghi được; không tự đổi vật chủ."
+tooltip: "Chọn nhóm MEP/Family rồi chọn tầng đích, hoặc chọn Tự động theo cao độ để tool xếp từng ống vào đúng tầng (ống treo dưới sàn thuộc tầng dưới, có xem trước). Ống đứng xuyên sàn không tự đổi. Giữ nguyên vị trí, vật chủ và kết nối."
 author: Pykhang
 context: doc-project
 min_revit_version: 2025

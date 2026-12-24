@@ -1,0 +1,44 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Dim MEP" Width="430" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" WindowStyle="None"
+        AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9" ShowInTaskbar="False">
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <StackPanel>
+            <Border Background="#181825" Padding="14,10" MouseLeftButtonDown="drag_header">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="×" Width="26" Click="cancel_click"
+                            Style="{DynamicResource HeaderCloseButtonStyle}"/>
+                    <TextBlock Text="Dim MEP" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+            <StackPanel Margin="16">
+                <TextBlock Text="Cách ghi" Margin="0,0,0,6"/>
+                <RadioButton x:Name="rb_across" GroupName="mode" Foreground="#F1F5F9" Margin="0,0,0,6"
+                             Content="Vị trí tuyến: từ trục, tường hoặc tuyến khác"/>
+                <RadioButton x:Name="rb_along" GroupName="mode" Foreground="#F1F5F9" Margin="0,0,0,14"
+                             Content="Dọc tuyến: qua các mối nối và tim nhánh"/>
+                <StackPanel IsEnabled="{Binding IsChecked, ElementName=rb_across}">
+                    <TextBlock Text="Ống gió chữ nhật và máng cáp" Margin="0,0,0,6"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <RadioButton x:Name="rb_edge" GroupName="snap" Content="Theo mép" Foreground="#F1F5F9" Margin="0,0,24,0"/>
+                        <RadioButton x:Name="rb_center" GroupName="snap" Content="Theo tim" Foreground="#F1F5F9"/>
+                    </StackPanel>
+                    <TextBlock Text="Ống tròn và conduit luôn ghi theo tim." Foreground="#94A3B8" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="cb_link" Content="Mốc nằm trong file link" Foreground="#F1F5F9" Margin="0,0,0,14"/>
+                </StackPanel>
+                <TextBlock Text="Kiểu dim" Margin="0,0,0,4"/>
+                <ComboBox x:Name="cb_type" Height="29"/>
+            </StackPanel>
+            <Border BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Đóng" Width="84" IsCancel="True" Click="cancel_click"
+                            Style="{DynamicResource SecondaryButtonStyle}" Margin="0,0,8,0"/>
+                    <Button Content="Chọn và ghi dim" Width="140" IsDefault="True" Click="run_click"
+                            Style="{DynamicResource PrimaryButtonStyle}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

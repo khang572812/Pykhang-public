@@ -18,7 +18,7 @@
     <StackPanel Margin="24">
         <TextBlock Text="Dàn khoảng cách MEP" FontSize="20" FontWeight="SemiBold"/>
         <TextBlock Margin="0,7,0,20" TextWrapping="Wrap"
-                   Text="Giữ nguyên tuyến mốc, dàn các tuyến thẳng song song theo thứ tự ở hai bên mốc."/>
+                   Text="Đưa các tuyến thẳng về đúng khoảng cách. Mốc luôn đứng yên."/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="135"/>
@@ -28,29 +28,52 @@
                 <RowDefinition Height="44"/>
                 <RowDefinition Height="44"/>
                 <RowDefinition Height="44"/>
+                <RowDefinition Height="44"/>
             </Grid.RowDefinitions>
-            <TextBlock Text="Phương dàn" VerticalAlignment="Center"/>
-            <ComboBox x:Name="direction_box" Grid.Column="1">
+            <TextBlock Text="Chế độ" VerticalAlignment="Center"/>
+            <ComboBox x:Name="mode_box" Grid.Column="1" SelectionChanged="mode_changed">
+                <ComboBoxItem Content="Nhập khoảng cách"/>
+                <ComboBoxItem Content="Copy khoảng cách từ cụm mẫu"/>
+                <ComboBoxItem Content="Đặt theo mốc (trục, tường, dầm, line…)"/>
+            </ComboBox>
+            <TextBlock Grid.Row="1" Text="Phương dàn" VerticalAlignment="Center"/>
+            <ComboBox x:Name="direction_box" Grid.Row="1" Grid.Column="1">
                 <ComboBoxItem Content="Ngang — trên mặt bằng"/>
                 <ComboBoxItem Content="Đứng — theo cao độ Z"/>
             </ComboBox>
-            <TextBlock Grid.Row="1" Text="Cách đo" VerticalAlignment="Center"/>
-            <ComboBox x:Name="measure_box" Grid.Row="1" Grid.Column="1">
+            <TextBlock Grid.Row="2" Text="Cách đo" VerticalAlignment="Center"/>
+            <ComboBox x:Name="measure_box" Grid.Row="2" Grid.Column="1">
                 <ComboBoxItem Content="Mép–mép (thông thủy)"/>
                 <ComboBoxItem Content="Tim–tim"/>
             </ComboBox>
-            <TextBlock Grid.Row="2" Text="Khoảng cách (mm)" VerticalAlignment="Center"/>
-            <TextBox x:Name="distance_box" Grid.Row="2" Grid.Column="1"
+            <TextBlock Grid.Row="3" Text="Khoảng cách (mm)" VerticalAlignment="Center"/>
+            <TextBox x:Name="distance_box" Grid.Row="3" Grid.Column="1"
                      Height="32" Padding="8,4" FontSize="14" VerticalContentAlignment="Center"/>
         </Grid>
         <CheckBox x:Name="repeat_box" Margin="0,12,0,14"
                   Content="Chạy liên tục cho nhiều nhóm (ESC để thoát)" FontSize="13"/>
-        <Border Background="#EAF0F8" CornerRadius="5" Padding="12">
+        <Border x:Name="help_spacing" Background="#EAF0F8" CornerRadius="5" Padding="12">
             <StackPanel>
                 <TextBlock TextWrapping="Wrap" FontSize="12"
                            Text="Mép tính theo thân tuyến, chưa gồm bảo ôn. Ống gió và máng cáp được xét theo hướng tiết diện."/>
                 <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                           Text="Tuyến vệ tinh hơi xiên hoặc khác độ dốc (lệch tối đa 15°) được tự nắn song song tuyến mốc, giữ trung điểm và vị trí hai đầu dọc tuyến."/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
                            Text="Bấm Chọn tuyến → chọn tuyến mốc → chọn các tuyến cần dàn. Có thể chọn sẵn nhóm cần dàn trước khi mở lệnh."/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                           Text="Copy khoảng cách: chọn cụm mẫu đã dàn đẹp (hoặc chọn sẵn trước khi mở lệnh) → chọn tuyến mốc của cụm mới → chọn các tuyến còn lại. Hàng ngang chép khe mép–mép và chênh đáy; cụm xếp chồng chép khe đứng và lệch tim. Hai cụm phải cùng số tuyến."/>
+            </StackPanel>
+        </Border>
+        <Border x:Name="help_mark" Background="#EAF0F8" CornerRadius="5" Padding="12">
+            <StackPanel>
+                <TextBlock TextWrapping="Wrap" FontSize="12"
+                           Text="Bấm mốc → bấm tuyến cần dời → gõ số mm → Enter. Lặp lại cho tới khi bấm ESC; mỗi lần dời là một Undo."/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                           Text="Mốc là trục (cả trục cong), tường, dầm, cột, line hoặc tuyến khác, trong model hay trong file link. Sàn, trần, mái, móng: chọn trên mặt cắt hoặc 3D."/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                           Text="Đo tự động: ống theo tim; ống gió chữ nhật và máng theo mép; đo đứng với dầm, sàn thì lấy khoảng thông. Mép chưa gồm bảo ôn. Đổi cách đo và phương ngang/đứng ngay trong hộp gõ số."/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                           Text="Dời nhiều tuyến cùng lúc: chọn sẵn nhóm trước khi mở lệnh, hoặc bấm «Dời cùng tuyến khác…» trong hộp gõ số."/>
             </StackPanel>
         </Border>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">

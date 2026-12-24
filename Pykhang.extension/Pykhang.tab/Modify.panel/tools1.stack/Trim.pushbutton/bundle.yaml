@@ -1,3 +1,3 @@
 title: "Trim"
-tooltip: "Nối 2 ống gió hoặc 2 ống nước tại giao điểm: kéo/cắt về góc rồi đặt co; ống xuyên qua thì đặt tê; chênh cao thì thêm đoạn ống đứng. Click phía cần giữ. Lặp đến khi ESC, mỗi cặp một Undo."
+tooltip: "Nối hai ống gió (Duct), ống nước (Pipe) hoặc máng cáp (Cable Tray) cùng loại bằng co, tê hoặc đoạn đứng. Ống gió rẽ nhánh bằng Tap; máng cáp nhắm vào phía đối diện Tê có sẵn thì đổi thành chữ thập. Hỗ trợ góc nhỏ 1°–5°. Click phía cần giữ. Lặp đến khi ESC, mỗi cặp một Undo."
 author: "Pykhang"

@@ -1,0 +1,7 @@
+title: "Gợi ý\ntuyến"
+tooltip: >-
+  Trên mặt bằng, chọn các tuyến chính của một đoạn hành lang rồi bấm lệnh. Hiện các mẫu mặt cắt xếp lọt với cỡ ống thật,
+  mẫu ít tréo nhất đứng đầu, kèm thứ tự, cao độ đáy và chỗ còn tréo. Lệnh chỉ đọc, không sửa model.
+author: "Pykhang"
+context: doc-project
+min_revit_version: 2025

@@ -3,6 +3,7 @@
 import traceback
 from pyrevit import revit, script
 from Autodesk.Revit import DB
+from System.Collections.Generic import List
 from Autodesk.Revit.UI.Selection import ObjectType, ISelectionFilter, PickBoxStyle
 from Autodesk.Revit.Exceptions import OperationCanceledException
 import manage_actions as actions
@@ -65,6 +66,59 @@ def _summary(title, result, skipped=None):
     message(title, text)
 
 
+AUTO_LEVEL = u"Tự động theo cao độ"
+
+
+def _kept_by_revit(kept):
+    return [u"{}: Revit không cho đổi tầng phụ kiện đang nối.".format(int(i.Value)) for i in kept]
+
+
+def _system_label(element):
+    parameter = element.get_Parameter(DB.BuiltInParameter.RBS_SYSTEM_CLASSIFICATION_PARAM)
+    system = parameter.AsString() if parameter is not None else None
+    name = element.Category.Name if element.Category is not None else u"MEP"
+    return u"{} ({})".format(name, system) if system else name
+
+
+def _auto_level(doc, uidoc, elements, skipped):
+    """Preview levels found by elevation, then write only the ticked groups."""
+    title = TITLES['ChangeLevel']
+    moves, risers, others = actions.plan_levels(doc, elements)
+    notes = u""
+    if risers:
+        notes += u"\nGiữ nguyên {} ống đứng xuyên sàn; tool sẽ chọn sẵn để bạn kiểm tra.".format(len(risers))
+    if others:
+        notes += u"\nGiữ nguyên {} thiết bị/phụ kiện không suy được tầng từ ống nối.".format(len(others))
+
+    def select_risers():
+        if risers:
+            uidoc.Selection.SetElementIds(List[DB.ElementId]([e.Id for e in risers]))
+
+    if not moves:
+        select_risers()
+        message(title, u"Không có đối tượng nào cần đổi tầng." + notes)
+        return
+    groups = {}
+    for move in moves:
+        element, current, target = move
+        key = (target.ProjectElevation, u"{} → {} · {}".format(
+            current.Name if current is not None else u"(chưa có tầng)", target.Name, _system_label(element)))
+        groups.setdefault(key, []).append(move)
+    records = [dict(label=u"{} · {} đối tượng".format(key[1], len(groups[key])), moves=groups[key])
+               for key in sorted(groups)]
+    result = ask(title, u"Sẽ đổi {} đối tượng. Ống treo dưới sàn thuộc tầng bên dưới.\n"
+                        u"Bỏ dấu nhóm không muốn đổi.".format(len(moves)) + notes,
+                 records=records, selected=range(len(records)), checkbox_selection=True, compact=True,
+                 list_label=u"Tầng hiện tại → tầng mới", apply_text=u'Đổi tầng')
+    if result is None:
+        return
+    chosen = [move for record in result[1] for move in record['moves']]
+    changed, kept = actions.change_level(doc, [m[0] for m in chosen], [m[2] for m in chosen])
+    select_risers()
+    _summary(title, changed, skipped + _kept_by_revit(kept))
+    return changed
+
+
 def _level(doc, uidoc, elements):
     levels = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.ProjectElevation)
     if not levels:
@@ -86,12 +140,21 @@ def _level(doc, uidoc, elements):
         len(elements), len(supported), len(skipped))
     if any(isinstance(e, DB.FamilyInstance) and e.Host is not None for e in supported):
         description += u'\nFamily có host chỉ đổi được tầng tham chiếu/thống kê đang cho phép ghi; vật chủ giữ nguyên.'
+    stories = actions.storey_levels(doc)
+    risers = sum(1 for e in supported if isinstance(e, DB.MEPCurve)
+                 and isinstance(e.Location, DB.LocationCurve) and actions.curve_level(e, stories) is None)
+    if risers:
+        description += u'\nCó {} ống đứng xuyên sàn: chọn một tầng cụ thể sẽ đổi cả các ống này.'.format(risers)
     result = ask(TITLES['ChangeLevel'], description,
-                 fields=[('target', u'Tầng đích', 'combo', default, [l.Name for l in levels])],
+                 fields=[('target', u'Tầng đích', 'combo', default + 1, [AUTO_LEVEL] + [l.Name for l in levels])],
                  compact=True, apply_text=u'Đổi tầng')
     if result is None:
         return
-    changed = actions.change_level(doc, supported, levels[result[0]['target']])
+    choice = result[0]['target']
+    if choice == 0:
+        return _auto_level(doc, uidoc, supported, skipped)
+    changed, kept = actions.change_level(doc, supported, [levels[choice - 1]] * len(supported))
+    skipped += _kept_by_revit(kept)
     if skipped:
         _summary(TITLES['ChangeLevel'], changed, skipped)
     return changed

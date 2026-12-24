@@ -1,0 +1,8 @@
+title: "Kiểm tra\nworkset"
+tooltip: >-
+  Tìm đối tượng MEP nằm sai workset khi gộp nhiều bộ môn (ống gió, cấp thoát nước, PCCC, điện) trong 1 model.
+  Luật gán 1 lần cho dự án theo System Type / nhóm đối tượng, lưu trong RVT. Chọn / cô lập / chuyển về workset đúng
+  (bỏ qua đối tượng người khác đang giữ hoặc nằm trong Group) và xuất Excel.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

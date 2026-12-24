@@ -1,0 +1,154 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Kiểm tra workset"
+        Width="1180" Height="720" MinWidth="900" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9"
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style x:Key="Grid" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="RowBackground" Value="#1E1E2D"/>
+            <Setter Property="AlternatingRowBackground" Value="#252538"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="RowHeight" Value="26"/>
+            <Setter Property="ColumnHeaderHeight" Value="30"/>
+        </Style>
+        <Style x:Key="StatusText" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#EF4444"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusKey}" Value="review">
+                    <Setter Property="Foreground" Value="#F59E0B"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border Background="#1E1E2D" BorderBrush="#2B2D3C" BorderThickness="1" CornerRadius="7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Background="#181825" CornerRadius="7,7,0,0" MouseLeftButtonDown="header_drag">
+                <Grid Margin="14,0,4,0">
+                    <TextBlock Text="PYKHANG · Kiểm tra workset (4 bộ môn trong 1 model)" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    <Button Content="×" HorizontalAlignment="Right"
+                            Style="{DynamicResource HeaderCloseButtonStyle}" Click="close_click"/>
+                </Grid>
+            </Border>
+
+            <TabControl x:Name="tabs" Grid.Row="1" Margin="16,12,16,8" Background="#1E1E2D" BorderBrush="#313346">
+                <TabItem Header="Đối tượng sai workset">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Margin="0,0,0,8">
+                            <TextBlock Text="Phạm vi:" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="cb_scope" Width="200" Height="26" Margin="0,0,16,0" VerticalAlignment="Center"
+                                      ToolTip="&quot;Đang giữ quyền&quot;: đối tượng bạn đã mượn (thường là phần vẽ/sửa từ lần Sync trước). Nếu cả workset đang Editable thì mọi đối tượng trong đó đều tính."
+                                      SelectionChanged="scope_changed"/>
+                            <TextBlock x:Name="lbl_summary" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <CheckBox x:Name="chk_review" Content="Hiện cả mục &quot;Cần xem&quot;" IsChecked="True"
+                                      Foreground="#E2E8F0" VerticalAlignment="Center" Click="filter_click"/>
+                        </WrapPanel>
+                        <DataGrid x:Name="dg_items" Grid.Row="1" Style="{StaticResource Grid}" SelectionMode="Extended"
+                                  MouseDoubleClick="item_double_click">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Tích" Binding="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
+                                <DataGridTemplateColumn Header="Trạng thái" Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource StatusText}" Margin="6,0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Đối tượng" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
+                                <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="80"/>
+                                <DataGridTextColumn Header="Hệ / nhóm" Binding="{Binding System}" IsReadOnly="True" Width="*"/>
+                                <DataGridTextColumn Header="Workset hiện tại" Binding="{Binding Current}" IsReadOnly="True" Width="*"/>
+                                <DataGridTextColumn Header="Workset đúng" Binding="{Binding Expected}" IsReadOnly="True" Width="*"/>
+                                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Reason}" IsReadOnly="True" Width="1.5*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                            <Button Content="Tích hết" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="check_all_click"/>
+                            <Button Content="Bỏ tích" Height="28" Padding="10,0" Margin="0,0,14,0"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="uncheck_all_click"/>
+                            <Button Content="Chọn trong model" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    ToolTip="Chọn đối tượng của các dòng đã tích và zoom tới (bấm đúp 1 dòng để chọn riêng dòng đó)."
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="select_click"/>
+                            <Button Content="Cô lập trong view" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    ToolTip="Cô lập tạm thời trong view đang mở (trở lại bằng Reset Temporary Hide/Isolate)."
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="isolate_click"/>
+                            <Button Content="Quét lại" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="rescan_click"/>
+                            <Button Content="Xuất Excel" Height="28" Padding="10,0" Margin="0,0,14,0"
+                                    ToolTip="Danh sách để gửi quản lý / lưu hồ sơ."
+                                    Style="{DynamicResource SecondaryButtonStyle}" Click="export_click"/>
+                            <Button Content="Chuyển về workset đúng" Height="28" Padding="12,0"
+                                    ToolTip="Chỉ chuyển các dòng &quot;Sai workset&quot; đã tích. Ctrl+Z để hoàn tác."
+                                    Style="{DynamicResource PrimaryButtonStyle}" Click="move_click"/>
+                        </WrapPanel>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Luật workset của dự án">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock TextWrapping="Wrap" Foreground="#E2E8F0" Margin="0,0,0,8"
+                                   Text="Gán 1 lần cho dự án (lưu trong file RVT, mọi máy dùng chung). Ống/phụ kiện/van/đầu phun theo System Type nối vào; máng cáp, ống luồn theo nhóm; thiết bị theo nhóm nếu đã gán, chưa gán thì theo hệ nối vào. Bảo ôn theo ống chủ."/>
+                        <DataGrid x:Name="dg_rules" Grid.Row="1" Style="{StaticResource Grid}" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Nhóm" Binding="{Binding Group}" IsReadOnly="True" Width="200"/>
+                                <DataGridTextColumn Header="System Type / nhóm đối tượng" Binding="{Binding Label}" IsReadOnly="True" Width="*"/>
+                                <DataGridComboBoxColumn x:Name="col_workset" Header="Workset" Width="280"
+                                                        SelectedItemBinding="{Binding Choice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                            <Button Content="Lưu luật và quét" Height="28" Padding="12,0"
+                                    Style="{DynamicResource PrimaryButtonStyle}" Click="save_rules_click"/>
+                        </WrapPanel>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <Border Grid.Row="2" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,8">
+                <Grid>
+                    <TextBlock x:Name="lbl_status" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Margin="0,0,100,0"/>
+                    <Button Content="Đóng" Width="84" HorizontalAlignment="Right" IsCancel="True"
+                            Style="{DynamicResource SecondaryButtonStyle}" Click="close_click"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

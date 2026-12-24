@@ -82,11 +82,13 @@ def _id_value(eid):
     return int(eid.Value) if hasattr(eid, "Value") else int(getattr(eid, "IntegerValue"))
 
 
-def _size_key(elem):
+def _size_key(elem, perp):
+    """Size, plus the side a rectangular section bends over: its elbows differ (600x100: 730 vs 980 mm)."""
     for conn in elem.ConnectorManager.Connectors:
         if conn.Shape == DB.ConnectorProfileType.Round:
             return ("r", round(conn.Radius * FT_MM, 1))
-        return ("x", round(conn.Width * FT_MM, 1), round(conn.Height * FT_MM, 1))
+        side = "w" if abs(perp.DotProduct(conn.CoordinateSystem.BasisX)) > 0.7 else "h"
+        return ("x", round(conn.Width * FT_MM, 1), round(conn.Height * FT_MM, 1), side)
     return None
 
 
@@ -112,15 +114,15 @@ def takeoff(doc, elem, angle_deg, plane_hint=None):
 
     Needs an open Transaction on ``doc``; nothing is kept in the model.
     """
+    curve = elem.Location.Curve
+    axis = (curve.GetEndPoint(1) - curve.GetEndPoint(0)).Normalize()
+    perp = _perp(axis, plane_hint)
     try:
-        key = cache_key(doc.PathName or doc.Title, _id_value(elem.GetTypeId()), _size_key(elem), angle_deg)
+        key = cache_key(doc.PathName or doc.Title, _id_value(elem.GetTypeId()), _size_key(elem, perp), angle_deg)
     except Exception:
         return None
     if key in _CACHE:
         return _CACHE[key]
-    curve = elem.Location.Curve
-    axis = (curve.GetEndPoint(1) - curve.GetEndPoint(0)).Normalize()
-    perp = _perp(axis, plane_hint)
     rad = math.radians(angle_deg)
     out_dir = axis.Multiply(math.cos(rad)) + perp.Multiply(math.sin(rad))
     leg = 10.0

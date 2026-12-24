@@ -10,7 +10,7 @@ import turn_runner
 logger = script.get_logger()
 
 try:
-    turn_runner.run_turn(revit.uidoc, False, 45.0, "Elbow 45 Down")
+    turn_runner.run_turn(revit.uidoc, "down", 45.0, "Elbow 45 Down")
 except OperationCanceledException:
     pass  # người dùng bấm Esc
 except Exception as ex:

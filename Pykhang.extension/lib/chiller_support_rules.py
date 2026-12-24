@@ -101,6 +101,23 @@ def get_default_chiller_double_support_preset():
     }
 
 
+def project_preset(stored):
+    """
+    Đọc bảng giá đỡ đôi Chiller từ dữ liệu hệ nước lưu trong dự án -> (enabled, rows).
+    MEP Setting lưu thẳng các hệ; bản cũ có thể bọc trong 'water_systems'.
+    Chưa có dữ liệu -> (True, None): dùng bảng chuẩn.
+    """
+    node = stored if isinstance(stored, dict) else {}
+    if isinstance(node.get("water_systems"), dict):
+        node = node["water_systems"]
+    for key in ("chiller", "supports", "double_pipe_preset"):
+        node = node.get(key)
+        if not isinstance(node, dict):
+            return True, None
+    rows = node.get("rows")
+    return bool(node.get("enabled", True)), (copy.deepcopy(rows) if isinstance(rows, list) else None)
+
+
 def parse_section_height_mm(section_str):
     """
     Trích xuất chiều cao tiết diện thép (mm) từ chuỗi quy cách:
@@ -330,9 +347,35 @@ def validate_chiller_double_pipe_selection(records, options=None, preset_rows=No
 
     row = find_preset_row(dn0_val, preset_rows)
     if row is None:
-        valid_dns = [r['dn'] for r in (preset_rows or CHILLER_DOUBLE_PIPE_ROWS)]
-        raise ValueError("DN {} kh\xf4ng thu\u1ed9c 16 c\u1ee1 DN chu\u1ea9n c\u1ee7a d\u1ef1 \xe1n: {}.".format(
-            dn0_val, ", ".join(text_type(d) for d in valid_dns)))
+        if preset_rows is None:
+            raise ValueError("DN {} kh\xf4ng thu\u1ed9c 16 c\u1ee1 DN chu\u1ea9n c\u1ee7a d\u1ef1 \xe1n: {}.".format(
+                dn0_val, ", ".join(text_type(r['dn']) for r in CHILLER_DOUBLE_PIPE_ROWS)))
+        valid_dns = [text_type(r.get('dn')) for r in preset_rows if r.get("dn") not in (None, "")]
+        raise ValueError("DN {} kh\xf4ng c\xf3 trong b\u1ea3ng gi\xe1 \u0111\u1ee1 \u0111\xf4i Chiller c\u1ee7a d\u1ef1 \xe1n: {}.".format(
+            dn0_val, ", ".join(valid_dns) or "(tr\u1ed1ng)"))
+
+    # Dòng do người dùng sửa có thể còn ô trống: không tự đoán ty, thép hay gối foam.
+    blank = [label for key, label in (('max_spacing_mm', "b\u01b0\u1edbc t\u1ed1i \u0111a"), ('rod', "ty"),
+                                      ('support_section', "th\xe9p \u0111\u1ee1"), ('foam', "foam"))
+             if not text_type(row.get(key) if row.get(key) is not None else "").strip()]
+    if blank:
+        raise ValueError("B\u1ea3ng gi\xe1 \u0111\u1ee1 \u0111\xf4i Chiller, d\xf2ng DN {}: ch\u01b0a nh\u1eadp {}. B\u1ed5 sung trong MEP Setting.".format(
+            dn0_val, ", ".join(blank)))
+    try:
+        max_spacing = float(row['max_spacing_mm'])
+    except (ValueError, TypeError):
+        max_spacing = 0.0
+    if not 0.0 < max_spacing < float('inf'):
+        raise ValueError("B\u1ea3ng gi\xe1 \u0111\u1ee1 \u0111\xf4i Chiller, d\xf2ng DN {}: b\u01b0\u1edbc t\u1ed1i \u0111a '{}' kh\xf4ng h\u1ee3p l\u1ec7.".format(
+            dn0_val, row['max_spacing_mm']))
+    for key in ('rod', 'support_section', 'foam'):
+        row[key] = text_type(row[key]).strip()
+    # Foam quyết định Family gối: gõ sai chính tả không được âm thầm thành gối vuông.
+    foam = {"tr\xf2n": "Tr\xf2n", "vu\xf4ng": "Vu\xf4ng"}.get(row['foam'].lower())
+    if foam is None:
+        raise ValueError("B\u1ea3ng gi\xe1 \u0111\u1ee1 \u0111\xf4i Chiller, d\xf2ng DN {}: foam '{}' ph\u1ea3i l\xe0 Tr\xf2n ho\u1eb7c Vu\xf4ng.".format(
+            dn0_val, row['foam']))
+    row['foam'] = foam
 
     section_str = row['support_section']
     profile = UNIQUE_PROFILES.get(section_str, {})
@@ -344,7 +387,6 @@ def validate_chiller_double_pipe_selection(records, options=None, preset_rows=No
 
     section_h = parse_section_height_mm(section_str)
     rod_d = parse_rod_diameter_mm(row['rod'])
-    max_spacing = float(row['max_spacing_mm'])
 
     # Kiểm tra bước rải không được vượt quá max_spacing của preset
     requested_spacing = max_spacing
@@ -365,10 +407,10 @@ def validate_chiller_double_pipe_selection(records, options=None, preset_rows=No
         "max_spacing_mm": max_spacing,
         "effective_spacing_mm": requested_spacing,
         "foam": row['foam'],
-        "kg_per_m": row['kg_per_m'],
-        "drop_in": row['drop_in'],
-        "u_channel": row['u_channel'],
-        "channel_bolt": row['channel_bolt'],
+        "kg_per_m": row.get('kg_per_m'),
+        "drop_in": row.get('drop_in'),
+        "u_channel": row.get('u_channel'),
+        "channel_bolt": row.get('channel_bolt'),
         "center_separation_mm": center_sep,
         "clearance_mm": clearance,
         "pipe0_od_mm": od0,

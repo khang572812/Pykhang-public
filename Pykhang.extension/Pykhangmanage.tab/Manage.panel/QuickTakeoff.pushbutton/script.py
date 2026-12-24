@@ -25,6 +25,7 @@ from Microsoft.Win32 import SaveFileDialog
 import quick_takeoff as qto
 import settings_manager
 import mep_quantity_setup
+import mep_setting_access
 from unit_converter import feet_to_mm
 
 XAML = os.path.join(os.path.dirname(__file__), 'QuickTakeoff.xaml')
@@ -481,7 +482,7 @@ def main():
     for previous in list(_RESULT_WINDOWS):
         if not previous._closed and previous.doc.Equals(doc):
             previous.Close()
-    mep_cfg = settings_manager.load_settings('MepConfig', {})
+    mep_cfg = mep_setting_access.load(doc)
     matrix_snapshot = mep_quantity_setup.create_run_snapshot(mep_cfg)
     result = ResultsWindow(doc, uidoc, rows, options, scope, warnings, matrix_snapshot=matrix_snapshot)
     _RESULT_WINDOWS.append(result)

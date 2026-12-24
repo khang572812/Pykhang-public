@@ -9,7 +9,7 @@ import settings_manager
 import multi_support
 import multi_support_revit as native
 
-XAML = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Pykhang.tab', 'GEN.panel', 'MultiSupport.pushbutton', 'MultiSupport.xaml'))
+XAML = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Pykhang.tab', 'GEN.panel', 'col1.stack', 'SupportTools.pulldown', 'MultiSupport.pushbutton', 'MultiSupport.xaml'))
 DEFAULTS = dict(spacing_mm=1500, end_mm=300, overhang_mm=100, tier_mm=5,
                 section_mm=100, rod_mm=12, rod_height_mm=1000,
                 insulation=True, clamps=True, raycast=True)
@@ -54,17 +54,17 @@ class MultiSupportWindow(forms.WPFWindow):
             self.FindName(name).IsChecked = bool(values.get(key,True))
         self.chk_chiller_mode = self.FindName('chkChillerMode')
         if self.chk_chiller_mode:
-            default_chiller = False
-            try:
+            ticked = bool(values.get('chiller_mode', False))
+            if ticked and not initial:
+                # Remembered from the last run on this machine; this project may have the table off.
+                # An existing assembly keeps its own mode, so an update cannot turn it into a plain one.
+                import chiller_support_rules
                 import water_material_rules
-                stored = water_material_rules.read_project(doc)
-                if stored and 'water_systems' in stored:
-                    chiller_cfg = stored.get('water_systems', {}).get('chiller', {})
-                    dp = chiller_cfg.get('supports', {}).get('double_pipe_preset', {})
-                    default_chiller = bool(dp.get('enabled', False))
-            except Exception:
-                pass
-            self.chk_chiller_mode.IsChecked = bool(values.get('chiller_mode', default_chiller))
+                try:
+                    ticked = chiller_support_rules.project_preset(water_material_rules.read_project(doc))[0]
+                except ValueError:
+                    pass  # prepare() reports the corrupted data when Chiller mode is really used
+            self.chk_chiller_mode.IsChecked = ticked
         # Family and view choices belong to this document; never resolve IDs saved by another model.
         for name, rows, key in [('cbFrame',self.frames,'frame_uid'),('cbClamp',self.clamps,'clamp_uid'),
                                 ('cbView',self.views,'view_uid'),('cbLink',self.links,'link_uid')]:

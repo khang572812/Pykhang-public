@@ -7,15 +7,14 @@ Add-in pyRevit cho Revit MEP (HVAC, cấp thoát nước, PCCC, giá đỡ, bóc
 - [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases) bản mới nhất
 
 ## Cài đặt
-Cách 1 — bằng pyRevit CLI (cập nhật được bằng 1 lệnh):
-```
-pyrevit extend ui Pykhang https://github.com/khang572812/Pykhang-public.git
-```
-Khi có bản mới: `pyrevit extensions update Pykhang` rồi khởi động lại Revit.
+1. Đóng Revit.
+2. Tải [file ZIP](https://github.com/khang572812/Pykhang-public/archive/refs/heads/main.zip).
+3. Chuột phải file ZIP > Properties > tích **Unblock** (nếu có) > OK, rồi giải nén.
+4. Mở thư mục vừa giải nén, chép thư mục `Pykhang.extension` (thư mục có sẵn
+   `Pykhang.tab` bên trong) vào `%APPDATA%\pyRevit\Extensions\`.
+5. Mở lại Revit.
 
-Cách 2 — thủ công: tải ZIP (Code > Download ZIP), giải nén, chép thư mục
-`Pykhang.extension` vào `%APPDATA%\pyRevit\Extensions\` rồi mở lại Revit.
-Khi có bản mới phải tải và chép lại.
+Khi có bản mới: đóng Revit, xóa thư mục `Pykhang.extension` cũ rồi làm lại như trên.
 
 Sau khi cài sẽ có tab **Pykhang** và **Pykhang Manage** trên ribbon.
 
@@ -23,4 +22,4 @@ Sau khi cài sẽ có tab **Pykhang** và **Pykhang Manage** trên ribbon.
 Công cụ chỉnh sửa trực tiếp mô hình. Lưu file trước khi chạy lệnh lớn; mọi lệnh
 đều có thể Undo trong Revit.
 
-Phiên bản: main@ff1263b
+Phiên bản: ad97317@ad97317

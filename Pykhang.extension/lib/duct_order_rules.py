@@ -76,6 +76,17 @@ def validate(raw):
     return result
 
 
+def with_element_ei(raw, changes):
+    """Order rules with the EI of single fittings changed; '' or None removes one."""
+    result = validate(raw)
+    for uid, ei in changes.items():
+        if ei:
+            result['element_ei_overrides'][uid] = ei
+        else:
+            result['element_ei_overrides'].pop(uid, None)
+    return validate(result)
+
+
 def resolve(options, family, type_name):
     rows = [r for r in options['mappings'] if r['family'] == family]
     exact = [r for r in rows if r['type_name'] == type_name]
@@ -95,5 +106,5 @@ def choose_classification(classifications, options, explicit_ei=''):
     levels = [ei for kind,ei in classifications if kind == 'fire']
     if options['mixed_ei_policy'] == 'highest' and len(levels) == len(classifications) and all(ei in EI_VALUES for ei in levels):
         return 'fire', max(levels,key=lambda ei:int(ei[2:]))
-    raise ValueError('Phụ kiện nối nhiều quy cách {}. Cần chọn quy tắc EI phụ kiện trong MEP Config → Xuất đơn ống gió.'.format(
+    raise ValueError('Phụ kiện nối nhiều quy cách {}. Cần chọn quy tắc EI phụ kiện trong MEP Setting → Xuất đơn ống gió.'.format(
         ' / '.join(ei or kind for kind,ei in classifications)))

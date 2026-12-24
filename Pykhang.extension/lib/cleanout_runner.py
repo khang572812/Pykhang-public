@@ -8,7 +8,6 @@ Chuẩn 100% giải thuật hình học 3D của KeyMEP (KEYBIM2025.dll):
 - End CleanOut (run_end_cleanout): Gắn Nắp bịt cuối ống ECO.
 """
 
-import itertools
 import math
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.Exceptions import OperationCanceledException
@@ -208,30 +207,6 @@ def place_cap_safe(doc, pipe, type_id=None):
     return False
 
 
-def make_tee_at_point(doc, p1, p2, p_branch, pt):
-    """Tạo Tê/Y tại điểm pt từ 3 đoạn ống (Chuẩn KeyMEP: MEP_Library.CreateTeeAtPoint)."""
-    c1 = conn_utils.find_nearest_connector(p1, pt, open_only=True)
-    c2 = conn_utils.find_nearest_connector(p2, pt, open_only=True)
-    c3 = conn_utils.find_nearest_connector(p_branch, pt, open_only=True)
-    if not (c1 and c2 and c3):
-        raise Exception("Không tìm đủ 3 cổng hở để tạo phụ kiện Tê/Y.")
-
-    for perm in itertools.permutations([c1, c2, c3]):
-        st = DB.SubTransaction(doc)
-        st.Start()
-        try:
-            tee = doc.Create.NewTeeFitting(perm[0], perm[1], perm[2])
-            if tee:
-                st.Commit()
-                doc.Regenerate()
-                return tee
-            st.RollBack()
-        except Exception:
-            st.RollBack()
-
-    return doc.Create.NewTeeFitting(c1, c2, c3)
-
-
 def make_elbow_between(doc, p1, p2, pt):
     """Tạo Cút nối giữa 2 đoạn ống tại điểm pt (Chuẩn KeyMEP: MEP_Library.CreatePipeElbowFiting)."""
     c1 = conn_utils.find_nearest_connector(p1, pt, open_only=True)
@@ -322,7 +297,7 @@ def create_axis_cleanout_at(doc, pipe, pt_click):
     temp_pipe.get_Parameter(DB.BuiltInParameter.RBS_PIPE_DIAMETER_PARAM).Set(dia)
     doc.Regenerate()
 
-    tee = make_tee_at_point(doc, pipe, pipe2, temp_pipe, pt_split)
+    tee = conn_utils.make_tee_at_point(doc, pipe, pipe2, temp_pipe, pt_split, "Tê/Y CleanOut")
 
     # Xóa ống nhánh tạm và đổi góc nhánh của Tê sang 45° (pi/4 rad)
     doc.Delete(temp_pipe.Id)

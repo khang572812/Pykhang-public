@@ -16,6 +16,7 @@ import duct_order_drawing_tx as tx
 import duct_order_stt as stt
 import duct_split_virtual as virtual
 import duct_joint_project as project
+import mep_setting_access
 import pk_styles
 from unit_converter import feet_to_mm, mm_to_feet
 
@@ -1224,6 +1225,10 @@ class DuctOrderSetupWindow(forms.WPFWindow):
         self._ei_controls = self._add_ei_rows(ei_rows, StackPanel, TextBlock, ComboBox, Thickness,
                                               Orientation, TextWrapping, VerticalAlignment)
         self._set_sequence_warnings(sequence_warnings)
+        setup_notes = mep_setting_access.setup_notes(doc, None, ('duct_order',))
+        if setup_notes:
+            self.txtSetupNote.Text = '\n'.join(setup_notes)
+            self.txtSetupNote.Visibility = Visibility.Visible
         self.HeaderBar.MouseLeftButtonDown += self._drag
         self.btnClose.Click += self._cancel
         self.btnCancel.Click += self._cancel

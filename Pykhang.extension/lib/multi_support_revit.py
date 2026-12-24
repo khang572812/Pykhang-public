@@ -13,6 +13,7 @@ from unit_converter import mm_to_feet, feet_to_mm
 from duct_joint_json import dumps_ascii
 import multi_support as geometry
 import pk_resources
+import support_raycast
 
 FRAME_FAMILY = 'REE_MultiSupport_U'
 CLAMP_FAMILY = 'REE_Ubolt'
@@ -169,31 +170,20 @@ def _xyz(point):
 def structural_hit(doc, view, point, link_uid=None):
     if view is None or view.IsTemplate or view.IsPerspective:
         raise ValueError('Chọn View 3D trực giao để dò ty; phạm vi/hiển thị của view ảnh hưởng kết quả.')
-    cats = [DB.BuiltInCategory.OST_Floors, DB.BuiltInCategory.OST_StructuralFraming, DB.BuiltInCategory.OST_Roofs]
-    accepted = set(int(c) for c in cats)
-    selector = DB.ElementMulticategoryFilter(List[DB.BuiltInCategory](cats))
-    intersector = DB.ReferenceIntersector(selector, DB.FindReferenceTarget.Face, view)
-    intersector.FindReferencesInRevitLinks = True
+    link_id = None
+    if link_uid:
+        link = doc.GetElement(link_uid)
+        if link is None:
+            raise ValueError('Không tìm thấy Link đích để dò ty.')
+        link_id = link.Id
+    ray = support_raycast.StructuralRay(doc, view, link_id)
     try:
-        for hit in sorted(intersector.Find(_xyz(point), DB.XYZ.BasisZ), key=lambda h: h.Proximity):
-            if hit.Proximity <= mm_to_feet(1):
-                continue
-            reference = hit.GetReference()
-            owner = doc.GetElement(reference.ElementId)
-            if isinstance(owner, DB.RevitLinkInstance):
-                if link_uid and owner.UniqueId != link_uid:
-                    continue
-                linked = owner.GetLinkDocument()
-                target = linked.GetElement(reference.LinkedElementId) if linked else None
-            else:
-                if link_uid:
-                    continue
-                target = owner
-            if target and target.Category and int(target.Category.Id.Value) in accepted:
-                return point[2]+feet_to_mm(hit.Proximity)
+        distance = ray.distance_up(_xyz(point))
     finally:
-        intersector.Dispose()
-    raise ValueError('Không tìm thấy sàn/dầm/mái trên điểm neo ({:.0f}, {:.0f}); kiểm tra View 3D và Link đích.'.format(point[0],point[1]))
+        ray.dispose()
+    if distance is None:
+        raise ValueError('Không tìm thấy sàn/dầm/mái trên điểm neo ({:.0f}, {:.0f}); kiểm tra View 3D và Link đích.'.format(point[0], point[1]))
+    return point[2]+feet_to_mm(distance)
 
 
 DEFAULT_OPTIONS = dict(spacing_mm=1500, end_mm=300, overhang_mm=100, tier_mm=5,
@@ -238,20 +228,11 @@ def prepare(doc, sources, options, group_id=None):
     records = [source_record(doc, e, options.get('insulation', True)) for e in sources]
     if options.get('chiller_mode'):
         import chiller_support_rules
-        preset_rows = None
-        preset_enabled = True
-        try:
-            import water_material_rules
-            stored = water_material_rules.read_project(doc)
-            if stored and 'water_systems' in stored:
-                chiller_sp = stored.get('water_systems', {}).get('chiller', {}).get('supports', {})
-                dp = chiller_sp.get('double_pipe_preset', {})
-                preset_enabled = dp.get('enabled', True)
-                preset_rows = dp.get('rows')
-        except Exception:
-            pass
+        import water_material_rules
+        # Corrupted project data raises ValueError here; never build from the default table instead.
+        preset_enabled, preset_rows = chiller_support_rules.project_preset(water_material_rules.read_project(doc))
         if not preset_enabled:
-            raise ValueError('Quy cách giá đỡ đôi Chiller đang bị tắt trong MEP Config.')
+            raise ValueError('Quy cách giá đỡ đôi Chiller đang bị tắt trong MEP Setting.')
 
         # Resolve Chiller family based on nominal DN if not explicitly selected
         sel_elem = doc.GetElement(options.get('frame_uid')) if options.get('frame_uid') else None

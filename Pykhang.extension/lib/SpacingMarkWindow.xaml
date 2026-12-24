@@ -1,0 +1,48 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang · Đặt theo mốc" Width="350" SizeToContent="Height"
+        WindowStartupLocation="Manual" WindowStyle="None" Loaded="loaded"
+        AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#F1F5F9" ShowInTaskbar="False">
+    <Border Background="#1E1E2D" BorderBrush="#475569" BorderThickness="1" CornerRadius="7">
+        <StackPanel>
+            <Border Background="#181825" Padding="14,7" CornerRadius="7,7,0,0" MouseLeftButtonDown="drag_header">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="×" Width="26" Click="cancel_click"
+                            Style="{DynamicResource HeaderCloseButtonStyle}"/>
+                    <TextBlock Text="Đặt theo mốc" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+            <StackPanel Margin="16,12,16,12">
+                <TextBlock x:Name="lb_what" TextWrapping="Wrap" Foreground="#CBD5E1"/>
+                <TextBlock x:Name="lb_now" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,10"/>
+                <DockPanel>
+                    <TextBlock Text="Cách mới (mm)" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBox x:Name="tb_mm" Height="30" FontSize="15" Style="{DynamicResource DarkTextBox}"/>
+                </DockPanel>
+                <TextBlock Text="Số âm đưa tuyến sang phía kia của mốc." Foreground="#94A3B8" FontSize="11" Margin="0,4,0,10"/>
+                <DockPanel>
+                    <ComboBox x:Name="cb_how" DockPanel.Dock="Right" Width="130" Height="26" SelectionChanged="refresh"
+                              ToolTip="Tự động: ống đo theo tim, ống gió và máng theo mép; dưới dầm, sàn thì đo khoảng thông.">
+                        <ComboBoxItem Content="Đo tự động"/>
+                        <ComboBoxItem Content="Mép – mép"/>
+                        <ComboBoxItem Content="Tim – tim"/>
+                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton x:Name="rb_flat" GroupName="way" Content="Ngang" Foreground="#F1F5F9" Checked="refresh" Margin="0,0,16,0"/>
+                        <RadioButton x:Name="rb_vertical" GroupName="way" Content="Đứng" Foreground="#F1F5F9" Checked="refresh"/>
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock x:Name="lb_note" TextWrapping="Wrap" Foreground="#FBBF24" Margin="0,8,0,0"/>
+            </StackPanel>
+            <Border BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="16,10">
+                <DockPanel>
+                    <Button x:Name="btn_ok" DockPanel.Dock="Right" Content="Dời" MinWidth="84" IsDefault="True" Click="ok_click"
+                            Style="{DynamicResource PrimaryButtonStyle}"/>
+                    <Button Content="Dời cùng tuyến khác…" HorizontalAlignment="Left" Click="more_click"
+                            Style="{DynamicResource SecondaryButtonStyle}"/>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

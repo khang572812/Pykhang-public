@@ -1,0 +1,8 @@
+title: "Pipe từ CAD"
+tooltip: "Dựng ống từ CAD Link theo bộ môn: HVAC Piping, PCCC, cấp nước, thoát nước - thông hơi."
+author: "Pykhang"
+layout:
+  - HvacPiping
+  - Pccc
+  - PlSupply
+  - PlSanitary

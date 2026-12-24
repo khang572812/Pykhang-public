@@ -258,9 +258,7 @@ def to_tables(cfg, ctx):
         insulation = system.get("insulation") or {}
         supports = system.get("supports") or {}
         label = _system_label(key)
-        water_rows.append([label, system.get("pipe_type", u""), system.get("standard", u""), system.get("joint_type", u""),
-                           _cell(system.get("standard_length_mm")), _cell(system.get("min_remainder_mm")),
-                           system.get("unit", u""), _cell(build["slope_pct"]), YES if build["use_wye"] else NO,
+        water_rows.append([label, system.get("pipe_type", u""), _cell(build["slope_pct"]), YES if build["use_wye"] else NO,
                            YES if insulation.get("enabled", True) else NO, insulation.get("insulation_type", u""),
                            supports.get("hanger_symbol", u"")])
         for item in system.get("catalog_items") or []:
@@ -275,9 +273,8 @@ def to_tables(cfg, ctx):
                 support_rows.append([label, _cell(row.get("min_dn")), _cell(row.get("max_dn")),
                                      _cell(row.get("spacing_steel_mm")), _cell(row.get("spacing_plastic_mm")),
                                      row.get("rod", u"")])
-    tables.append((WATER, [u"Hệ", u"Pipe Type", u"Tiêu chuẩn", u"Kiểu nối", u"Dài cây chuẩn (mm)", u"Đoạn min (mm)",
-                           u"Đơn vị", u"Độ dốc (%)", u"Rẽ nhánh bằng Y", u"Bảo ôn", u"Loại bảo ôn", u"Family giá đỡ"],
-                   water_rows, [14, 36, 22, 18, 12, 12, 8, 10, 12, 8, 30, 40]))
+    tables.append((WATER, [u"Hệ", u"Pipe Type", u"Độ dốc (%)", u"Rẽ nhánh bằng Y", u"Bảo ôn", u"Loại bảo ôn",
+                           u"Family giá đỡ"], water_rows, [14, 36, 10, 14, 8, 30, 40]))
     tables.append((CATALOG, [u"Hệ"] + [h for _k, h, _n in CATALOG_COLUMNS], catalog_rows,
                    [14, 26, 14, 10, 10, 8, 48, 24, 10, 18, 16, 44]))
     tables.append((INSULATION, [u"Hệ", u"DN từ", u"DN đến", u"Dày trong nhà (mm)", u"Dày ngoài trời (mm)"],
@@ -287,8 +284,10 @@ def to_tables(cfg, ctx):
 
     basis = mep_setup_checks.setup_basis(cfg)
     tables.append((BASIS, [u"Bước", u"Căn cứ", u"Đã duyệt"],
-                   [[title, _text((basis.get(step_id) or {}).get("note")),
-                     _yes_text((basis.get(step_id) or {}).get("approved"))] for step_id, title in ctx.get("step_titles") or []],
+                   [[title, mep_setup_checks.screen_note(basis, step_id),
+                     _yes_text(mep_setup_checks.is_approved(basis) if step_id == mep_setup_checks.PROJECT_BASIS
+                               else (basis.get(step_id) or {}).get("approved"))]
+                    for step_id, title in ctx.get("step_titles") or []],
                    [40, 70, 10]))
     return tables
 
@@ -555,10 +554,8 @@ def from_tables(cfg, tables, ctx):
         for number, row in sheets[WATER].each():
             try:
                 system = ws[_system_key(row.get(u"Hệ"))]
-                system.update(pipe_type=_text(row.get(u"Pipe Type")), standard=_text(row.get(u"Tiêu chuẩn")),
-                              joint_type=_text(row.get(u"Kiểu nối")), unit=_text(row.get(u"Đơn vị")),
-                              standard_length_mm=_number(row.get(u"Dài cây chuẩn (mm)"), u"Dài cây chuẩn") or u"",
-                              min_remainder_mm=_number(row.get(u"Đoạn min (mm)"), u"Đoạn min") or u"")
+                # Files exported before 2026-12-22 also carry columns no command reads: left out.
+                system["pipe_type"] = _text(row.get(u"Pipe Type"))
                 slope = _number(row.get(u"Độ dốc (%)"), u"Độ dốc") or 0.0
                 if slope < 0:
                     raise ValueError(u"Độ dốc phải ≥ 0.")
@@ -617,12 +614,18 @@ def from_tables(cfg, tables, ctx):
     if BASIS in sheets:
         ids = dict((title, step_id) for step_id, title in ctx.get("step_titles") or [])
         basis = dict(mep_setup_checks.setup_basis(cfg))
+        old_rows = 0
         for number, row in sheets[BASIS].each():
             step_id = ids.get(_text(row.get(u"Bước")))
+            if step_id is None and u" · " in _text(row.get(u"Bước")):
+                old_rows += 1  # "Nhóm · 1. Bước": step names of files exported before 2026-12-22
+                continue
             if step_id is None:
                 sheets[BASIS].error(number, u"Bước '{}' không có trong MEP Setting.".format(_text(row.get(u"Bước"))))
                 continue
             basis[step_id] = {"note": _text(row.get(u"Căn cứ")), "approved": _yes(row.get(u"Đã duyệt"))}
         specs[mep_setup_checks.BASIS_KEY] = basis
+        if old_rows:
+            errors.append(u"Sheet '{}': {} dòng theo tên bước cũ, giữ căn cứ đang có trong dự án.".format(BASIS, old_rows))
 
     return cfg, errors

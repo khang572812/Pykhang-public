@@ -1,0 +1,29 @@
+{
+  "version": "2026-12-07",
+  "tolerance_mm": 0.5,
+  "clearance": {
+    "default": {"value": 50, "src": "COORD.md §5"},
+    "pairs": {
+      "EL|PD": {"value": 100, "src": "COORD.md §5; EL.md §4"},
+      "EL|ME-PIPE": {"value": 100, "src": "COORD.md §5; EL.md §4"},
+      "EL|FP": {"value": 100, "src": "COORD.md §5; EL.md §4"},
+      "EL|ME-DUCT": {"value": 50, "unconfirmed": true, "src": "COORD.md §5 (ô [?], tạm 50)"},
+      "EL|EL": {"value": 50, "unconfirmed": true, "src": "COORD.md §5 (EL đặt cạnh nhau chưa có số, tạm 50)"}
+    }
+  },
+  "el_tray_stack_mm": {"value": 175, "src": "COORD.md §5; EL.md §4"},
+  "fp_branch_vs_tray_mm": {"value": 0, "src": "FP.md §4 (nhánh ↔ máng chỉ cần không va)"},
+  "structure_mm": {"value": 50, "src": "COORD.md §5 vùng an toàn 3-5-10"},
+  "wall_mm": {"value": 50, "src": "COORD.md §5 vùng an toàn 3-5-10"},
+  "fcl_mm": {"value": 100, "src": "COORD.md §5 vùng an toàn 3-5-10"},
+  "fp_above_fcl_mm": {"value": 150, "src": "FP.md §3 (ống/co ≥ FCL+150)"},
+  "gravity_min_slope": {"value": 0.01, "unconfirmed": true, "src": "PD.md §3 (vd 1.0–1.16%; ưu tiên design_slope của phần tử)"},
+  "slope_match_tol": {"value": 0.0005, "src": "PD.md §3; ME-PIPE.md §3 (giữ dốc thiết kế)"},
+  "chw_pair_dz_mm": {"value": 10, "src": "ME-PIPE.md §5 (CHWS/CHWR đi cặp, chung giá đỡ)"},
+  "chw_pair_max_gap_mm": {"value": 150, "unconfirmed": true, "src": "ME-PIPE.md §5 (đi cặp sát nhau; chưa có số tối đa)"},
+  "axis_angle_deg": {"value": 0.5, "src": "GENERAL.md; COORD.md §4 (tuyến thẳng, song song trục)"},
+  "piece_len_mm": 500,
+  "water_systems": ["PD", "ME-PIPE", "FP"],
+  "gravity_services": ["DRAIN", "COND"],
+  "systems": ["EL", "ME-DUCT", "ME-PIPE", "FP", "PD"]
+}

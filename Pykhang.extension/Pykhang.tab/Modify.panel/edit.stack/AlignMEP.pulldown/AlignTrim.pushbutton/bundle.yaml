@@ -1,0 +1,3 @@
+title: "Align\n+ Trim"
+tooltip: "Căn nhánh về giao với trục tuyến chính rồi nối luôn như lệnh Trim (co hoặc tê, ống gió dùng Tap, máng cáp đổi được Tê thành chữ thập, hỗ trợ góc nhỏ 1°–5°). Chọn tuyến chính trước: tuyến này đứng yên. Nhánh chọn sau được dời cùng các phần tử đang nối với nó, giữ nguyên góc và độ dốc. Dùng cho ống gió, ống nước, máng cáp cùng loại. Click phía cần giữ. Lặp đến khi ESC, mỗi cặp một Undo."
+author: "Pykhang"

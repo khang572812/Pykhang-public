@@ -23,6 +23,7 @@ import settings_manager
 import material_request_export as mre
 import material_request_config as mrc
 import water_material_rules
+import mep_setting_access
 from unit_converter import feet_to_mm
 
 XAML = os.path.join(os.path.dirname(__file__), "MaterialRequest.xaml")
@@ -228,9 +229,12 @@ class MaterialRequestWindow(forms.WPFWindow):
             self.txt_keywords.Text = mrc.clean(values['keywords'])
             self.cb_system_mode.SelectedIndex = values['system_mode']
             self.txt_system_code.Text = values['system_code']
-            self.txt_config_status.Text = ('Đã đọc MEP Config của project. Dùng cấu hình đã lưu; hãng catalog là hãng chỉ định.'
-                                           if config is not None else
-                                           'Chưa có MEP Config đã lưu cho hệ này. Phiếu dùng dữ liệu model.')
+            if config is None:
+                status = ['Chưa có MEP Setting đã lưu cho hệ này. Phiếu dùng dữ liệu model.']
+            else:
+                status = ['Đã đọc MEP Setting của dự án. Dùng thiết lập đã lưu; hãng trong danh mục là hãng chỉ định.']
+                status += mep_setting_access.setup_notes(self.doc, None, ('material_request',), [sys_k])
+            self.txt_config_status.Text = '\n'.join(status)
             self._active_system = sys_k
 
     def on_scope_changed(self, sender, args):

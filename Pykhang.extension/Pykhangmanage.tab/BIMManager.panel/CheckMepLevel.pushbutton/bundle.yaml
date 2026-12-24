@@ -1,0 +1,6 @@
+title: "Rà tầng\nMEP"
+tooltip: >-
+  Chọn đoạn ống nước, ống gió và máng cáp nằm ngang có tầng tham chiếu khác tầng của mặt bằng hiện tại.
+author: Pykhang
+context: doc-project
+min_revit_version: 2025

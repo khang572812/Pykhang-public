@@ -2,3 +2,5 @@ title: View
 layout:
   - ViewTools
   - Align2D
+  - AutoTagMEP
+  - DimMEP

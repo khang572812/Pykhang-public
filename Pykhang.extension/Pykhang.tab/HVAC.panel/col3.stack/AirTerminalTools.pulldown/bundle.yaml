@@ -1,0 +1,6 @@
+title: "Air\nTerminal"
+tooltip: "Miệng gió: nối bằng ống mềm + VCD, hoặc đặt miệng gió ngay cạnh / dưới ống gió."
+author: "Pykhang"
+layout:
+  - FlexVCD
+  - TerminalOnDuct

@@ -1,3 +1,3 @@
 title: "Set\nDistance"
-tooltip: "Dàn tuyến Pipe, Duct, Conduit và Cable Tray thẳng, song song theo khoảng cách ngang/đứng và tim–tim/mép–mép (mm). Giữ nguyên tuyến mốc; hỗ trợ chạy liên tục."
+tooltip: "Dàn tuyến Pipe, Duct, Conduit và Cable Tray thẳng, song song theo khoảng cách ngang/đứng và tim–tim/mép–mép (mm). Chế độ Đặt theo mốc: bấm trục, tường, dầm, line hoặc tuyến khác (kể cả trong link), bấm tuyến, gõ số mm, tuyến dời ngay. Mốc luôn đứng yên; hỗ trợ chạy liên tục."
 author: "Pykhang"

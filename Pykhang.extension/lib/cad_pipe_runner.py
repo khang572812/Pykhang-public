@@ -282,9 +282,9 @@ def _main_piece_at(doc, main_pipe, pt2d, z_ft, tol_mm=30.0, margin_mm=30.0, dz_m
     return main_pipe, None
 
 
-def _tee_fallback(doc, main_pipe, branch_pipe, pt2d, branch_end_xyz):
+def _tee_fallback(doc, main_pipe, branch_pipe, pt2d, branch_end_xyz, sys_id=None):
     """Plain tee where a wye did not fit: break the main at the branch and add a tee."""
-    piece, proj = _main_piece_at(doc, main_pipe, pt2d, branch_end_xyz.Z)
+    piece, proj = _main_piece_at(doc, main_pipe, pt2d, branch_end_xyz.Z, sys_id=sys_id)
     if proj is None:
         raise Exception("main not found under branch")
     new_id = PlumbingUtils.BreakCurve(doc, piece.Id, proj)
@@ -300,24 +300,51 @@ def _tee_fallback(doc, main_pipe, branch_pipe, pt2d, branch_end_xyz):
 
 
 class _PipeCadFailures(DB.IFailuresPreprocessor):
-    """Delete Revit warnings and roll back cleanly on real errors."""
+    """Delete Revit warnings; resolve errors per element (detach, else delete) instead of losing the run.
+
+    Only an error Revit offers no detach/delete resolution for rolls the whole run back.
+    """
+    MAX_PASSES = 5
+
     def __init__(self):
         self.warning_count = 0
+        self.resolved_count = 0
         self.errors = []
+        self._passes = 0
 
     def PreprocessFailures(self, accessor):
         has_error = False
+        resolved = False
         for failure in accessor.GetFailureMessages():
             if failure.GetSeverity() == DB.FailureSeverity.Warning:
                 self.warning_count += 1
                 accessor.DeleteWarning(failure)
+                continue
+            msg = u"{}".format(failure.GetDescriptionText() or "").strip()
+            if msg and msg not in self.errors:
+                self.errors.append(msg)
+            fixed = False
+            if self._passes < self.MAX_PASSES:
+                for res_type in (DB.FailureResolutionType.DetachElements, DB.FailureResolutionType.DeleteElements):
+                    try:
+                        if failure.HasResolutionOfType(res_type):
+                            failure.SetCurrentResolutionType(res_type)
+                            accessor.ResolveFailure(failure)
+                            fixed = True
+                            break
+                    except Exception:
+                        pass
+            if fixed:
+                resolved = True
+                self.resolved_count += 1
             else:
-                msg = u"{}".format(failure.GetDescriptionText() or "").strip()
-                if msg and msg not in self.errors:
-                    self.errors.append(msg)
                 has_error = True
-        return (DB.FailureProcessingResult.ProceedWithRollBack
-                if has_error else DB.FailureProcessingResult.Continue)
+        if has_error:
+            return DB.FailureProcessingResult.ProceedWithRollBack
+        if resolved:
+            self._passes += 1
+            return DB.FailureProcessingResult.ProceedWithCommit
+        return DB.FailureProcessingResult.Continue
 
 
 def _add_reason(bucket, text):
@@ -728,6 +755,7 @@ def build_pipes_and_fittings(doc, chains, cfg):
     pipe_fail = 0
     pipe_fail_reasons = {}
     duplicates = 0
+    table_sizes = [float(n) for n in (cfg.get("nominal_sizes") or ()) if n]
 
     for si, s in enumerate(segs):
         za, zb = heights[si]
@@ -737,10 +765,22 @@ def build_pipes_and_fittings(doc, chains, cfg):
         if core.is_duplicate_segment(t1, t2, existing, boxes=fitting_boxes):
             duplicates += 1
             continue
+        pipe = None
         try:
             pipe = Pipe.Create(doc, s["sys_elem_id"], pipe_type_id, level.Id, p1, p2)
             conn_utils.set_diameter(pipe, mm_to_feet(s["dia_mm"]))
+            got_mm = feet_to_mm(conn_utils.get_diameter(pipe))
+            # Sizes outside the PipeType table snap to the nearest size and are already warned
+            # about (bad_sizes); a size that is in the table must stick.
+            in_table = any(abs(s["dia_mm"] - n) <= 0.5 for n in table_sizes)
+            if in_table and abs(got_mm - s["dia_mm"]) > 0.5:
+                raise Exception(u"không gán được Ø{:g} (Revit giữ Ø{:g})".format(s["dia_mm"], got_mm))
         except Exception as ex:
+            if pipe is not None:
+                try:
+                    doc.Delete(pipe.Id)
+                except Exception:
+                    pass
             pipe_fail += 1
             _add_reason(pipe_fail_reasons, ex)
             continue
@@ -795,7 +835,7 @@ def build_pipes_and_fittings(doc, chains, cfg):
                 if wye_sym is None:
                     raise Exception("no wye family")
                 # An earlier wye may have split this main: use the piece under the branch now.
-                mn_piece = _main_piece_at(doc, mn_orig, pt, end_xyz.Z)[0]
+                mn_piece = _main_piece_at(doc, mn_orig, pt, end_xyz.Z, sys_id=pipe_segs[mi]["sys_id"])[0]
                 br_len_mm = feet_to_mm(br.Location.Curve.Length)
                 branch_runner.connect_1y1e_type2(
                     doc, br, mn_piece, wye_sym, offset_mm=max(WYE_MIN_OFFSET_MM, min(600.0, br_len_mm - 150.0)),
@@ -809,7 +849,7 @@ def build_pipes_and_fittings(doc, chains, cfg):
             st = DB.SubTransaction(doc)
             st.Start()
             try:
-                _tee_fallback(doc, mn_orig, br, pt, end_xyz)
+                _tee_fallback(doc, mn_orig, br, pt, end_xyz, sys_id=pipe_segs[mi]["sys_id"])
                 st.Commit()
                 stats["tees"] += 1
             except Exception as ex:
@@ -856,6 +896,8 @@ def execute_pipe_from_cad(doc, chains, cfg):
             raise Exception(u"Revit từ chối tạo tuyến ống tại bước Commit." + (u" ({})".format(detail) if detail else u""))
         tg.Assimilate()
         stats["warnings"] = fp.warning_count
+        stats["resolved_errors"] = fp.resolved_count
+        stats["resolved_error_msgs"] = list(fp.errors)
         return stats
     except Exception:
         conn_utils.finish_tx_handles(t, tg, db_mod=DB)
@@ -899,10 +941,13 @@ class PipeFromCadWindow(forms.WPFWindow):
 
         # MEP Setting of the project prefills the dialog (the modeler may still change it).
         self.mep_system = mep_setting_access.DISCIPLINE_SYSTEM.get(discipline)
-        self.mep, self.mep_error = None, None
+        self.mep, self.mep_error, self.setup_notes = None, None, []
         if self.mep_system:
             try:
-                self.mep = mep_setting_access.water_prefill(mep_setting_access.load(self.doc), self.mep_system)
+                mep_cfg = mep_setting_access.load(self.doc)
+                self.mep = mep_setting_access.water_prefill(mep_cfg, self.mep_system)
+                self.setup_notes = mep_setting_access.setup_notes(
+                    self.doc, mep_cfg, ("pipe_cad",), [self.mep_system])
             except Exception as ex:
                 self.mep_error = u"{}".format(ex)
         mep = self.mep if self.mep and self.mep["configured"] else None
@@ -1057,6 +1102,9 @@ class PipeFromCadWindow(forms.WPFWindow):
             if notes:
                 text += u"\n⚠ " + u"\n⚠ ".join(notes)
             warn = bool(notes)
+        if self.setup_notes:
+            text += u"\n⚠ " + u"\n".join(self.setup_notes)
+            warn = True
         if 0 <= self.cb_pipe_type.SelectedIndex < len(self.pipe_types):
             missing_rp = check_pipe_type_routing(self.doc, self.pipe_types[self.cb_pipe_type.SelectedIndex][1])
             if missing_rp:
@@ -1479,6 +1527,9 @@ class PipeFromCadWindow(forms.WPFWindow):
             return
         existing = _existing_pipe_lines(self.doc)
         boxes = fitting_boxes_of(self.doc, DB.BuiltInCategory.OST_PipeFitting)
+        cfg = dict(cfg)
+        cfg["base_z_ft"] = cfg["level"].Elevation
+        cfg["outer_map"] = get_outer_diameters_for_pipe_type(self.doc, self.doc.GetElement(cfg["pipe_type_id"]))
         dlg = cad_pipe_preview.PipePreviewWindow(
             chains, cfg,
             nominal_sizes=cfg.get("nominal_sizes"),
@@ -1668,6 +1719,10 @@ def run_pipe_from_cad(uidoc, discipline=None):
                 if stats["pipe_fail"]:
                     msg += u"\n- Không tạo được {} đoạn ống ({}).".format(
                         stats["pipe_fail"], _format_reasons(stats.get("pipe_fail_reasons") or {})
+                    )
+                if stats.get("resolved_errors"):
+                    msg += u"\n- Revit báo {} lỗi, đã tách/xóa phần tử lỗi thay vì hủy cả lần dựng ({}).".format(
+                        stats["resolved_errors"], u"; ".join((stats.get("resolved_error_msgs") or [])[:3])
                     )
                 if stats.get("layer_map_error"):
                     msg += u"\n- Cảnh báo lưu bảng layer vào RVT: {}".format(stats["layer_map_error"])

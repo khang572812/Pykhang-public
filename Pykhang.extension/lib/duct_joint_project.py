@@ -22,7 +22,7 @@ PARAMETERS = [('PK_DuctPieceId', 'text'), ('PK_JointA', 'text'), ('PK_JointB', '
 
 # Optional project keys stored next to ordinary / fire / connection_matrix.
 PROJECT_KEYS = ('type_classification_enabled', 'wrapping_rules', 'order_rules', 'system_types', 'setup_basis',
-                'spec_groups', 'duct_type_groups')
+                'project_systems', 'support_families', 'spec_groups', 'duct_type_groups')
 
 
 def _schema(identifier, name, create=False):
@@ -60,6 +60,13 @@ def read_project(doc):
     return _read(doc.ProjectInformation, PROJECT_GUID, 'PykhangDuctJointRulesV1')
 
 
+def has_support_bands(doc):
+    """True when this project stores its own duct support bands (even an empty table)."""
+    if doc is None or doc.IsFamilyDocument:
+        return False
+    return isinstance((read_project(doc) or {}).get('support_bands'), list)
+
+
 def overlay(doc, cfg):
     cfg = copy.deepcopy(cfg)
     stored = read_project(doc) if doc is not None and not doc.IsFamilyDocument else None
@@ -77,6 +84,8 @@ def overlay(doc, cfg):
         specs.pop('order_rules', None)
         specs.pop('system_types', None)
         specs.pop('setup_basis', None)
+        specs.pop('project_systems', None)
+        specs.pop('support_families', None)
         from duct_type_rules import strip_project_types
         strip_project_types(cfg)
     if stored is not None:
@@ -90,6 +99,9 @@ def overlay(doc, cfg):
                 # The project's rows decide the groups: never keep groups from the machine
                 # settings (or an earlier overlay) next to rows stored before groups existed.
                 specs.pop(key, None)
+        # Projects saved before support bands were stored keep the machine value as a seed.
+        if isinstance(stored.get('support_bands'), list):
+            duct['support_bands'] = copy.deepcopy(stored['support_bands'])
     specs = duct.get('fabrication_rules')
     if isinstance(specs, dict) and (specs.get('ordinary') or specs.get('fire')):
         # Projects saved before spec groups: rows that named a Duct Type become groups.
@@ -98,7 +110,8 @@ def overlay(doc, cfg):
     return cfg
 
 
-def save_project(doc, specs):
+def save_project(doc, specs, support_bands=None):
+    """support_bands=None keeps the bands the project already stores."""
     from duct_joint_rules import validate, revision
     matrix = validate(specs['connection_matrix'])
     payload = dict(ordinary=copy.deepcopy(specs['ordinary']), fire=copy.deepcopy(specs['fire']),
@@ -106,6 +119,10 @@ def save_project(doc, specs):
     for key in PROJECT_KEYS:
         if key in specs:
             payload[key] = copy.deepcopy(specs[key])
+    if support_bands is None:
+        support_bands = (read_project(doc) or {}).get('support_bands')
+    if support_bands is not None:
+        payload['support_bands'] = copy.deepcopy(support_bands)
     with revit.TransactionGroup('[PYKHANG] Quy cách gia công dự án', doc=doc):
         with revit.Transaction('Lưu ma trận mối nối', doc=doc):
             _write(doc.ProjectInformation, PROJECT_GUID, 'PykhangDuctJointRulesV1', payload)
@@ -120,6 +137,24 @@ def save_project(doc, specs):
                             raise ValueError('Không cập nhật được trạng thái gia công đốt {}.'.format(host.Id.Value))
                         parameter.Set(record_status(host,payload))
     return payload
+
+
+def saved_element_ei(doc):
+    """{fitting UniqueId: EI} chosen for single fittings and stored in this project."""
+    return dict(((read_project(doc) or {}).get('order_rules') or {}).get('element_ei_overrides') or {})
+
+
+def save_element_ei(doc, changes):
+    """Store the EI chosen for single fittings (order command); '' removes a stored one."""
+    import duct_order_rules
+    payload = read_project(doc)
+    if payload is None:
+        raise ValueError('Dự án chưa lưu MEP Setting; mở MEP Setting và bấm Lưu trước.')
+    payload['order_rules'] = duct_order_rules.with_element_ei(payload.get('order_rules'), changes)
+    with revit.Transaction('[PYKHANG] Lưu EI riêng của phụ kiện', doc=doc):
+        _write(doc.ProjectInformation, PROJECT_GUID, 'PykhangDuctJointRulesV1', payload)
+        if read_project(doc) != payload:
+            raise ValueError('Không đọc lại được EI riêng sau khi ghi.')
 
 
 def _parameter_guid(name):

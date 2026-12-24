@@ -1,0 +1,336 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pykhang — MEP Setting"
+        Height="820" Width="1280"
+        MinWidth="1000" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- DataGrid Dark Theme -->
+        <Style x:Key="DarkDataGrid" TargetType="DataGrid">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="RowBackground" Value="#1E1E2D"/>
+            <Setter Property="AlternatingRowBackground" Value="#252538"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#2B2D3C"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="RowHeight" Value="28"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="BorderBrush" Value="#313346"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <!-- Primary Action Button -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="14,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E40AF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary Button -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#334155"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="12,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#475569"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Header Utility Button (Import/Export JSON) -->
+        <Style x:Key="HeaderUtilButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#252538"/>
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="8,0"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#313346"/>
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TabControl Single Row Header (Chống rớt dòng làm nhảy Tab) -->
+        <Style TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid ClipToBounds="True" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Local">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <UniformGrid Rows="1" Grid.Row="0" IsItemsHost="True" Margin="0,0,0,6"/>
+                            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderThickness="0">
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TabItem Dark Theme -->
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="tabBorder" Background="#181825" BorderBrush="#2B2D3C" BorderThickness="1" Padding="8,8" Margin="2,0" CornerRadius="5">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="tabBorder" Property="Background" Value="#252538"/>
+                                <Setter TargetName="tabBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter Property="Foreground" Value="#38BDF8"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,6,0,2"/>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#38BDF8"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Background" Value="#1E1E2D"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#383A4C"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="StepList" TargetType="ListBox">
+            <Setter Property="Background" Value="#181825"/>
+            <Setter Property="BorderBrush" Value="#2B2D3C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="itemBorder" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="itemBorder" Property="Background" Value="#252538"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="itemBorder" Property="Background" Value="#1E3A5F"/>
+                                <Setter TargetName="itemBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#1E1E2D" CornerRadius="8" BorderBrush="#2B2D3C" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#181825" CornerRadius="7,7,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="#2563EB" CornerRadius="4" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="PYKHANG" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="MEP SETTING — THIẾT LẬP QUY CÁCH DỰ ÁN" Foreground="#F8FAFC" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Bắt đầu ở Tổng quan để xem còn thiếu gì. Thiết lập lưu vào file Revit đang mở khi bấm Lưu." Foreground="#64748B" FontSize="10.5" Margin="0,1,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button x:Name="btnExportExcel" Style="{StaticResource HeaderUtilButtonStyle}" Content="📤 Xuất Excel" Margin="0,0,6,0" ToolTip="Xuất toàn bộ thiết lập ra file .xlsx (mỗi bước một sheet) để xem, in hoặc sửa"/>
+                        <Button x:Name="btnImportExcel" Style="{StaticResource HeaderUtilButtonStyle}" Content="📥 Nhập Excel" Margin="0,0,14,0" ToolTip="Nhập lại file .xlsx đã sửa; sheet nào có trong file thì thay bảng đó, dòng sai báo theo số dòng"/>
+                        <Button x:Name="btnExportSpec" Style="{StaticResource HeaderUtilButtonStyle}" Content="Sao lưu JSON" Margin="0,0,6,0" ToolTip="Sao lưu đầy đủ cấu hình ra file .json"/>
+                        <Button x:Name="btnImportSpec" Style="{StaticResource HeaderUtilButtonStyle}" Content="Khôi phục JSON" ToolTip="Khôi phục cấu hình từ file .json đã sao lưu"/>
+                    </StackPanel>
+                    <Button x:Name="btnClose" Grid.Column="3" Content="✕" Width="26" Height="26"
+                            Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                            FontSize="12" Cursor="Hand" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Body: step list (left) + step content (right) -->
+            <Grid Grid.Row="1" Margin="12,10,12,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="230"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <ListBox x:Name="lstSteps" Grid.Column="0" Grid.RowSpan="3" Style="{StaticResource StepList}" Padding="0,6,0,6"/>
+                <Border x:Name="stepStatus" Grid.Column="2" Grid.Row="0" Margin="0,0,0,8" CornerRadius="5"
+                        Background="#252538" BorderBrush="#313346" BorderThickness="1" Padding="10,6">
+                    <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="txtStepStatus" Foreground="#CBD5E1" FontSize="11.5" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                </Border>
+                <!-- Optional basis of the current screen: document / section / revision or the leader's reason -->
+                <Grid x:Name="basisRow" Grid.Column="2" Grid.Row="1" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Căn cứ (không bắt buộc):" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="txtStepBasis" Grid.Column="1" Style="{StaticResource DarkTextBox}" Height="26"
+                             ToolTip="Ví dụ: TM HVAC rev.B mục 3.2 — hoặc: Leader quyết, theo dự án tương tự"/>
+                </Grid>
+                <Grid x:Name="stepHost" Grid.Column="2" Grid.Row="2">
+                    <!-- Screen "Giá đỡ ống gió": columns and rows come from support_band_editor.py. -->
+                    <Grid x:Name="stepDuctSupport" Margin="8" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="GIÁ ĐỠ ỐNG GIÓ THEO CHIỀU RỘNG" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="W = chiều rộng ống (mm), viết như W &lt;= 400, 401 &lt;= W &lt;= 600, W &gt;= 2501. Bấm đúp vào ô để sửa." Style="{StaticResource FieldLabel}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        </StackPanel>
+                        <DataGrid x:Name="dgDuctSupports" Grid.Row="1" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False"
+                                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" HeadersVisibility="Column" SelectionMode="Single"/>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal">
+                            <Button x:Name="btnAddSupportBand" Content="＋ Thêm dải" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,6,0"/>
+                            <Button x:Name="btnRemoveSupportBand" Content="Xóa dải chọn" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,6,0"/>
+                            <Button x:Name="btnSupportFamilies" Content="Family giá đỡ…" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- 3. Footer -->
+            <Border Grid.Row="2" Background="#181825" CornerRadius="0,0,7,7" BorderBrush="#2B2D3C" BorderThickness="0,1,0,0" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnCancel" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="Đóng (Esc)"/>
+                    <Button x:Name="btnOk" Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="Lưu cấu hình"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

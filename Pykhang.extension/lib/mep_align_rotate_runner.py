@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Revit runners for Delete System LT, Align in 3D LT, Align Branch LT, and Rotate +/- 45°.
+"""Revit runners for Delete System LT, Align in 3D LT, Align Branch LT, and Rotate Clockwise/Anticlockwise.
 
 Compatible with IronPython 2.7 inside pyRevit.
 """
@@ -10,6 +10,7 @@ from System.Collections.Generic import List
 
 import conn_utils
 import mep_tools_core
+import settings_manager
 from pick_loop import run_until_cancel
 
 logger = script.get_logger()
@@ -283,8 +284,50 @@ def run_align_branch(uidoc):
 
 
 # ---------------------------------------------------------------------------
-# 4 & 5. Rotate Clockwise / Anticlockwise 45° (CHC MEP)
+# 4 & 5. Rotate Clockwise / Anticlockwise (CHC MEP)
 # ---------------------------------------------------------------------------
+ROTATE_KEY = "RotateMEP"
+DEFAULT_ANGLE_DEG = 45.0
+ANGLE_PRESETS = (22.5, 45.0, 90.0)
+OTHER_ANGLE = u"Góc khác..."
+
+
+def _angle_label(angle_deg):
+    return u"{:g}°".format(angle_deg)
+
+
+def load_rotate_angle():
+    """Góc xoay (độ) đã lưu; chưa có hoặc hỏng thì 45."""
+    saved = settings_manager.load_settings(ROTATE_KEY, {"angle_deg": DEFAULT_ANGLE_DEG})
+    try:
+        return mep_tools_core.parse_rotate_angle(saved.get("angle_deg"))
+    except ValueError:
+        return DEFAULT_ANGLE_DEG
+
+
+def run_set_rotate_angle():
+    """Chọn góc dùng chung cho hai nút Clockwise / Anticlockwise."""
+    title = u"Góc xoay"
+    current = load_rotate_angle()
+    presets = dict((_angle_label(a), a) for a in ANGLE_PRESETS)
+    picked = forms.CommandSwitchWindow.show(
+        [_angle_label(a) for a in ANGLE_PRESETS] + [OTHER_ANGLE],
+        message=u"Góc xoay hiện tại: {}. Chọn góc mới:".format(_angle_label(current)))
+    if not picked:
+        return
+    angle = presets.get(picked)
+    if angle is None:
+        text = forms.ask_for_string(default=u"{:g}".format(current), prompt=u"Nhập góc xoay (độ):", title=title)
+        if not text:
+            return
+        try:
+            angle = mep_tools_core.parse_rotate_angle(text)
+        except ValueError as ex:
+            forms.alert(u"{}".format(ex), title=title)
+            return
+    settings_manager.save_settings(ROTATE_KEY, {"angle_deg": angle})
+
+
 def _build_adjacency_fn(doc, elem_cache):
     end_mask = int(DB.ConnectorType.End) | int(DB.ConnectorType.Physical)
 
@@ -326,21 +369,18 @@ def _build_adjacency_fn(doc, elem_cache):
     return _adjacency
 
 
-def rotate_elements_45(doc, element_ids, is_clockwise):
-    """Rotate connected MEP selection around its external joint by 45 degrees.
-
-    Returns error message string or None on success.
-    """
+def _plan_rotation(doc, element_ids, is_clockwise):
+    """Trả (ids, axis_line, None) khi xoay được, hoặc (None, None, lý do)."""
     raw_ids = [eid for eid in (element_ids or []) if doc.GetElement(eid) is not None]
     if not raw_ids:
-        return u"Chưa chọn đối tượng MEP nào để xoay."
+        return None, None, u"Chưa chọn đối tượng MEP nào để xoay."
 
     elem_cache = {}
     selected_vals = []
     for eid in raw_ids:
         el = doc.GetElement(eid)
         if el.Pinned:
-            return u"Có đối tượng đang bị ghim (Pinned). Hãy Unpin trước khi xoay."
+            return None, None, u"Có đối tượng đang bị ghim (Pinned). Hãy Unpin trước khi xoay."
         val = conn_utils.get_id_val(eid)
         elem_cache[val] = el
         selected_vals.append(val)
@@ -351,24 +391,37 @@ def rotate_elements_45(doc, element_ids, is_clockwise):
         is_clockwise=is_clockwise,
     )
     if err_msg:
-        return err_msg
+        return None, None, err_msg
 
     origin = _tuple_to_xyz(axis_info["origin"])
     direction = _tuple_to_xyz(axis_info["direction"])
-    axis_line = DB.Line.CreateBound(origin, origin + direction)
-    angle_rad = math.radians(45.0)
-    tx_name = "[GEN] Rotate Clockwise 45°" if is_clockwise else "[GEN] Rotate Anticlockwise 45°"
-
-    id_col = List[DB.ElementId](raw_ids)
-    with revit.Transaction(tx_name, doc=doc):
-        DB.ElementTransformUtils.RotateElements(doc, id_col, axis_line, angle_rad)
-    return None
+    return raw_ids, DB.Line.CreateBound(origin, origin + direction), None
 
 
-def run_rotate_45(uidoc, is_clockwise=True):
-    """Xoay cụm MEP 45° thuận/ngược chiều kim đồng hồ quanh trục đầu nối cố định (CHC MEP)."""
+def rotate_elements(doc, element_ids, is_clockwise, angle_deg):
+    """Xoay cụm MEP quanh đầu nối ngoài. Lỗi thì báo, hoàn tác và trả False."""
+    title = u"Rotate {} {}".format(u"Clockwise" if is_clockwise else u"Anticlockwise", _angle_label(angle_deg))
+    raw_ids, axis_line, err = _plan_rotation(doc, element_ids, is_clockwise)
+    if err:
+        forms.alert(err, title=title)
+        return False
+
+    def _rotate():
+        try:
+            DB.ElementTransformUtils.RotateElements(
+                doc, List[DB.ElementId](raw_ids), axis_line, math.radians(angle_deg))
+        except Exception as ex:
+            raise RuntimeError(u"Revit không xoay được cụm đang chọn, model giữ nguyên. Chi tiết: {}".format(ex))
+
+    tx_name = u"[GEN] " + title
+    return conn_utils.run_guarded_tx(
+        doc, tx_name, tx_name, _rotate, alert_title=title, logger=logger, db_mod=DB, forms_mod=forms)
+
+
+def run_rotate(uidoc, is_clockwise=True):
+    """Xoay cụm MEP theo góc đã lưu, thuận/ngược chiều kim đồng hồ quanh đầu nối cố định (CHC MEP)."""
     doc = uidoc.Document
-    title = u"Rotate Clockwise 45°" if is_clockwise else u"Rotate Anticlockwise 45°"
+    angle_deg = load_rotate_angle()
     selected_ids = list(uidoc.Selection.GetElementIds())
 
     if not selected_ids:
@@ -376,7 +429,7 @@ def run_rotate_45(uidoc, is_clockwise=True):
             refs = uidoc.Selection.PickObjects(
                 UI.Selection.ObjectType.Element,
                 ConnectableExceptFilter(),
-                u"Chọn cụm đối tượng MEP cần xoay 45° rồi nhấn Finish (ESC để hủy):"
+                u"Chọn cụm đối tượng MEP cần xoay {} rồi nhấn Finish (ESC để hủy):".format(_angle_label(angle_deg))
             )
         except OperationCanceledException:
             return
@@ -384,12 +437,10 @@ def run_rotate_45(uidoc, is_clockwise=True):
             return
         selected_ids = [r.ElementId for r in refs]
 
-    err = rotate_elements_45(doc, selected_ids, is_clockwise=is_clockwise)
-    if err:
-        forms.alert(err, title=title)
+    if not rotate_elements(doc, selected_ids, is_clockwise, angle_deg):
         return
 
-    # Giữ vùng chọn như CHC MEP để bấm xoay thêm 45° liên tiếp được ngay
+    # Giữ vùng chọn như CHC MEP để bấm xoay thêm liên tiếp được ngay
     try:
         uidoc.Selection.SetElementIds(List[DB.ElementId](selected_ids))
     except Exception:

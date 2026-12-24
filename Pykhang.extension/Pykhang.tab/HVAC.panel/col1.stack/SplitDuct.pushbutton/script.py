@@ -27,6 +27,7 @@ import copy
 import duct_segmentation
 import duct_split_runner
 import duct_joint_project
+import mep_setting_access
 from unit_converter import mm_to_feet, feet_to_mm
 
 # WPF References
@@ -167,7 +168,7 @@ class RuleRowUI:
 
 class SplitDuctWindow(forms.WPFWindow):
     """Cửa sổ Dark Mode cấu hình chia đốt ống gió Pykhang."""
-    def __init__(self):
+    def __init__(self, setup_notes=()):
         forms.WPFWindow.__init__(self, XAML_FILE)
         try:
             import pk_styles
@@ -197,6 +198,11 @@ class SplitDuctWindow(forms.WPFWindow):
         self.chkSkipShortEnd = self.FindName("chkSkipShortEnd")
         self.btnRun = self.FindName("btnRun")
         self.btnCancel = self.FindName("btnCancel")
+
+        if setup_notes:
+            from System.Windows import Visibility
+            self.txtSetupNote.Text = u"⚠ " + u"\n".join(setup_notes)
+            self.txtSetupNote.Visibility = Visibility.Visible
 
         self.rule_rows = []
         self.is_confirmed = False
@@ -438,14 +444,14 @@ class SplitPreviewWindow(forms.WPFWindow):
 
 
 def main():
-    win = SplitDuctWindow()
+    # Snapshot once; no MEP Setting or QuickTakeoff settings are changed here.
+    mep_cfg = copy.deepcopy(settings_manager.load_settings('MepConfig', {}))
+    mep_cfg = duct_joint_project.overlay(doc, mep_cfg)
+    win = SplitDuctWindow(mep_setting_access.setup_notes(doc, mep_cfg, ('split_duct',)))
     win.ShowDialog()
     if not win.is_confirmed:
         return
     cfg = win.validated_settings
-    # Snapshot once; no MepConfig or QuickTakeoff settings are changed here.
-    mep_cfg = copy.deepcopy(settings_manager.load_settings('MepConfig', {}))
-    mep_cfg = duct_joint_project.overlay(doc, mep_cfg)
     if cfg['scope'] == 'manual':
         selected = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
         ducts = [e for e in selected if isinstance(e, Duct)]

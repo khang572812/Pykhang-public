@@ -314,12 +314,12 @@ def collect(doc, elements, cfg, element_ei=None):
                 continue  # Represented by the duct's end connection, not another duct piece.
             mapping=mapping_for(doc,element,options)
             if mapping and mapping['mode']=='exclude':
-                issues.append(missing_issue(row,'Loại riêng phụ kiện theo ánh xạ đã chọn trong MEP Config.',True))
+                issues.append(missing_issue(row,'Loại riêng phụ kiện theo ánh xạ đã chọn trong MEP Setting.',True))
                 continue
             if mapping:
                 row['code']=mapping.get('code','')
                 if mapping['mode']=='pending':
-                    raise ValueError('Chưa chốt ánh xạ cho {}. Bổ sung Cách xử lý và parameter trong MEP Config → Xuất đơn ống gió.'.format(row['family_type']))
+                    raise ValueError('Chưa chốt ánh xạ cho {}. Bổ sung Cách xử lý và parameter trong MEP Setting → Xuất đơn ống gió.'.format(row['family_type']))
             rect_shape = DB.ConnectorProfileType.Rectangular
             # CNVT (vuông tròn): a Transition with one rectangular and one round end.
             round_transition = (part_type == 'Transition' and len(connectors) == 2 and
@@ -457,7 +457,7 @@ def collect(doc, elements, cfg, element_ei=None):
                 row['notes'] = '; '.join(v for v in (row['notes'], label) if v)
             elif isinstance(element, DB.Mechanical.Duct):
                 if not isinstance(element.Location.Curve, DB.Line):
-                    raise ValueError('Ống có trục cong cần bổ sung cách xuất trong MEP Config.')
+                    raise ValueError('Ống có trục cong cần bổ sung cách xuất trong MEP Setting.')
                 row.update(code='CN',size='{}x{}'.format(order.display(w),order.display(h)),
                            length=order.dimension(feet_to_mm(c0.Origin.DistanceTo(c1.Origin))))
                 if matrix.get('pair_rules'):
@@ -476,15 +476,15 @@ def collect(doc, elements, cfg, element_ei=None):
                 if mapping:
                     parameter_angle=named_value(element,mapping['angle_parameter'],DB.SpecTypeId.Angle)
                     if parameter_angle is None:
-                        raise ValueError('Thiếu parameter góc {}. Bổ sung ánh xạ trong MEP Config.'.format(mapping['angle_parameter']))
+                        raise ValueError('Thiếu parameter góc {}. Bổ sung ánh xạ trong MEP Setting.'.format(mapping['angle_parameter']))
                     angle=math.degrees(parameter_angle)
                     if angle<=.01 or angle>=179.99 or abs(angle-values['elbow_angle'])>.5:
-                        raise ValueError('Parameter góc {} không khớp góc hai mặt nối; kiểm tra ánh xạ MEP Config.'.format(mapping['angle_parameter']))
+                        raise ValueError('Parameter góc {} không khớp góc hai mặt nối; kiểm tra ánh xạ MEP Setting.'.format(mapping['angle_parameter']))
                 face_a, face_b = elbow_faces(c0,c1)
                 if mode=='mitered':
                     shoulder=named_value(element,mapping['shoulder_parameter'],DB.SpecTypeId.Length)
                     if shoulder is None or shoulder<0:
-                        raise ValueError('Thiếu Shoulder Length hợp lệ; chọn parameter cổ co trong MEP Config.')
+                        raise ValueError('Thiếu Shoulder Length hợp lệ; chọn parameter cổ co trong MEP Setting.')
                     shoulder=round(feet_to_mm(shoulder),2)
                     row.update(radius='',length=shoulder if options['mitered_measure']=='shoulder' else '',
                                geometry_signature='mitered;A{};B{};S{}'.format(face_a,face_b,shoulder))
@@ -498,10 +498,10 @@ def collect(doc, elements, cfg, element_ei=None):
                             radius=feet_to_mm(value)
                             break
                     if radius is None:
-                        raise ValueError('Thiếu ánh xạ kiểu co/bán kính trong cho {}. Chọn co vuông hoặc co cong và parameter tại MEP Config → Xuất đơn ống gió.'.format(row['family_type']))
+                        raise ValueError('Thiếu ánh xạ kiểu co/bán kính trong cho {}. Chọn co vuông hoặc co cong và parameter tại MEP Setting → Xuất đơn ống gió.'.format(row['family_type']))
                     row.update(radius=order.dimension(radius),length='',geometry_signature='radius;A{};B{}'.format(face_a,face_b))
                 else:
-                    raise ValueError('Ánh xạ Family co chưa chọn đúng cách xử lý trong MEP Config.')
+                    raise ValueError('Ánh xạ Family co chưa chọn đúng cách xử lý trong MEP Setting.')
                 row.update(code='CNC',angle=round(angle,2),
                            width=round(values['elbow_w'],2),height=round(values['elbow_h'],2),
                            size='{}-{}x{}'.format(order.display(round(angle,2)),order.display(round(values['elbow_w'],2)),order.display(round(values['elbow_h'],2))))
@@ -513,9 +513,9 @@ def collect(doc, elements, cfg, element_ei=None):
                 length=named_value(element,mapping['length_parameter'],DB.SpecTypeId.Length)
                 if length is None:
                     if mapping['length_parameter']:
-                        raise ValueError('Thiếu parameter chiều dài CNNC {}; kiểm tra ánh xạ MEP Config.'.format(mapping['length_parameter']))
+                        raise ValueError('Thiếu parameter chiều dài CNNC {}; kiểm tra ánh xạ MEP Setting.'.format(mapping['length_parameter']))
                     if abs(axis.DotProduct(c1.CoordinateSystem.BasisZ.Normalize()))<.9999:
-                        raise ValueError('Hai mặt CNNC không song song; cần chọn parameter chiều dài trong MEP Config.')
+                        raise ValueError('Hai mặt CNNC không song song; cần chọn parameter chiều dài trong MEP Setting.')
                     length=abs(delta.DotProduct(axis))
                 w1,h1=order.dimension(feet_to_mm(c1.Width)),order.dimension(feet_to_mm(c1.Height))
                 # Preserve geometry identity internally without displaying the
@@ -582,7 +582,7 @@ def collect(doc, elements, cfg, element_ei=None):
                 else:
                     raise ValueError('Family Transition không đổi tiết diện/độ lệch; cần kiểm tra loại chế tạo.')
             else:
-                raise ValueError('Chưa có ánh xạ {} / {}. Bổ sung Family/Type, mã và parameter trong MEP Config → Xuất đơn ống gió.'.format(part_type or 'chưa xác định',row['family_type']))
+                raise ValueError('Chưa có ánh xạ {} / {}. Bổ sung Family/Type, mã và parameter trong MEP Setting → Xuất đơn ống gió.'.format(part_type or 'chưa xác định',row['family_type']))
             parts.append(row)
         except Exception as ex:
             issues.append(missing_issue(row,text(ex)))

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Pure view-plane layout and input helpers for Pykhang Manage."""
 import math
+from bisect import bisect_right
 
 
 def finite_number(value, minimum=None, maximum=None):
@@ -33,6 +34,24 @@ def unique_name(base, used):
         suffix += 1
     used.add(candidate)
     return candidate
+
+
+def storey_index(elevations, start, end, tolerance=0.003):
+    """Index of the storey holding a run from start to end (x, y, z), feet.
+
+    A run hanging under a floor belongs to the storey below it. A run of 30 degrees
+    or steeper that passes through a level has no single storey: returns None.
+    ``elevations`` must be sorted ascending.
+    """
+    def storey(z):
+        return max(0, bisect_right(elevations, z) - 1)
+
+    low, high = sorted((start[2], end[2]))
+    length = sum((a - b) ** 2 for a, b in zip(start, end)) ** 0.5
+    if length and (high - low) >= 0.5 * length:
+        bottom, top = storey(low + tolerance), storey(high - tolerance)
+        return bottom if bottom == top else None
+    return storey((low + high) / 2.0 + tolerance)
 
 
 def parse_color(value):

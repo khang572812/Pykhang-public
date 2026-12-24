@@ -68,7 +68,8 @@ def body_tap_ids(curve_elem):
 
 def _passable_fn(doc):
     """Được gỡ khi thay kiểu nối: co/côn/măng xông (phụ kiện 2 đầu) và đoạn ống/ống gió thẳng."""
-    fitting_cats = (int(DB.BuiltInCategory.OST_PipeFitting), int(DB.BuiltInCategory.OST_DuctFitting))
+    fitting_cats = (int(DB.BuiltInCategory.OST_PipeFitting), int(DB.BuiltInCategory.OST_DuctFitting),
+                    int(DB.BuiltInCategory.OST_CableTrayFitting))
 
     def passable(eid):
         el = doc.GetElement(DB.ElementId(eid))

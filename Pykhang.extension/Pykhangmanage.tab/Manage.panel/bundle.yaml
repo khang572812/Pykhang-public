@@ -6,4 +6,5 @@ layout:
   - MaterialRequest
   - BatchExport
   - ReemeGlb
+  - ReemeBim
   - ReemeApply

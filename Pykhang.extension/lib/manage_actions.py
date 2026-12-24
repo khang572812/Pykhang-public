@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Independent Revit API operations for Pykhang Manage (IronPython 2.7)."""
 from Autodesk.Revit import DB
-from manage_geometry import layout_offsets, unique_name, parse_color
+from manage_geometry import layout_offsets, unique_name, parse_color, storey_index
 from unit_converter import mm_to_feet
 import failure_log
 
@@ -150,9 +150,71 @@ def level_parameters(element):
     return level, offset
 
 
-def change_level(doc, elements, target):
-    if not isinstance(target, DB.Level) or target.Document != doc:
+def storey_levels(doc):
+    """Building-story levels from low to high; all levels when none is marked."""
+    levels = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.ProjectElevation)
+    stories = [l for l in levels
+               if l.get_Parameter(DB.BuiltInParameter.LEVEL_IS_BUILDING_STORY).AsInteger() == 1]
+    return stories or levels
+
+
+def curve_level(curve_element, levels):
+    """Level by elevation; None for a riser passing through a floor."""
+    curve = curve_element.Location.Curve
+    index = storey_index([l.ProjectElevation for l in levels],
+                         _xyz_tuple(curve.GetEndPoint(0)), _xyz_tuple(curve.GetEndPoint(1)))
+    return None if index is None else levels[index]
+
+
+def _inline_level(family, levels):
+    """Level shared by the runs on both sides of an inline fitting/accessory, else None."""
+    physical = [c for c in connectors(family) if c.ConnectorType != DB.ConnectorType.Logical]
+    if len(physical) < 2:
+        return None
+    found = {}
+    for connector in physical:
+        for peer in connector.AllRefs:
+            if peer.ConnectorType != DB.ConnectorType.Logical and isinstance(peer.Owner, DB.MEPCurve) \
+                    and isinstance(peer.Owner.Location, DB.LocationCurve):
+                level = curve_level(peer.Owner, levels)
+                if level is not None:
+                    found[element_key(level)] = level
+    return list(found.values())[0] if len(found) == 1 else None
+
+
+INLINE_CATEGORIES = ('OST_PipeFitting', 'OST_PipeAccessory', 'OST_DuctFitting', 'OST_DuctAccessory',
+                     'OST_CableTrayFitting', 'OST_ConduitFitting')
+
+
+def plan_levels(doc, elements):
+    """Split elements into (moves, risers, others): moves are (element, current, target)."""
+    levels = storey_levels(doc)
+    inline = [int(getattr(DB.BuiltInCategory, name)) for name in INLINE_CATEGORIES]
+    moves, risers, others = [], [], []
+    for element in elements:
+        if isinstance(element, DB.MEPCurve) and isinstance(element.Location, DB.LocationCurve):
+            target = curve_level(element, levels)
+            if target is None:
+                risers.append(element)
+                continue
+        else:
+            target = _inline_level(element, levels) \
+                if element.Category is not None and int(element.Category.Id.Value) in inline else None
+            if target is None:
+                others.append(element)
+                continue
+        current = doc.GetElement(level_parameters(element)[0].AsElementId())
+        # Two levels can share one elevation; keep the one already used.
+        if current is None or abs(current.ProjectElevation - target.ProjectElevation) > TOLERANCE:
+            moves.append((element, current, target))
+    return moves, risers, others
+
+
+def change_level(doc, elements, targets):
+    """Set targets[i] on elements[i]. Returns (changed ids, ids whose level Revit kept)."""
+    if any(not isinstance(t, DB.Level) or t.Document != doc for t in targets):
         raise ValueError(u"Tầng đích không thuộc dự án hiện tại.")
+    wanted = dict((element_key(e), t.Id) for e, t in zip(elements, targets))
     watched, before, hosts = {}, {}, {}
     for element in elements:
         level_parameters(element)
@@ -176,9 +238,10 @@ def change_level(doc, elements, target):
         changed = []
         for element in elements:
             level, offset = level_parameters(element)
-            if level.AsElementId() == target.Id:
+            target_id = wanted[element_key(element)]
+            if level.AsElementId() == target_id:
                 continue
-            if not level.Set(target.Id):
+            if not level.Set(target_id):
                 # Revit refuses the schedule-only level of connected MEP fittings;
                 # their level follows the connected curves, so leave them unchanged.
                 if getattr(level.Definition, 'BuiltInParameter', None) == \
@@ -208,14 +271,17 @@ def change_level(doc, elements, target):
         for element in elements:
             if element.Id in skipped:
                 continue
-            if level_parameters(doc.GetElement(element.Id))[0].AsElementId() != target.Id:
+            if level_parameters(doc.GetElement(element.Id))[0].AsElementId() != wanted[element_key(element)]:
                 raise RuntimeError(u"Hậu kiểm Level không đạt; đã hoàn tác.")
         for key, identifier in hosts.items():
             host = doc.GetElement(DB.ElementId(key)).Host
             current = host.Id if host is not None else DB.ElementId.InvalidElementId
             if current != identifier:
                 raise RuntimeError(u"Vật chủ của Family đã thay đổi; đã hoàn tác.")
-    return atomic(doc, u"Đổi tầng", action, verify)
+    changed = atomic(doc, u"Đổi tầng", action, verify)
+    kept = [i for i in skipped
+            if level_parameters(doc.GetElement(i))[0].AsElementId() != wanted[int(i.Value)]]
+    return changed, kept
 
 
 def view_item_box(element, view):

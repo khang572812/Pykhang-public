@@ -28,6 +28,25 @@ def interval(text):
     raise ValueError(u"Điều kiện W không hợp lệ: " + text)
 
 
+def condition(row):
+    """Visible W condition of stored bounds, the inverse of interval(); "" without bounds."""
+    def bound(value):
+        try:
+            return None if value in (None, "") else float(text_type(value).replace(",", "."))
+        except ValueError:
+            return None
+    lo, hi = bound(row.get("min_mm")), bound(row.get("max_mm"))
+    min_op = text_type(row.get("min_op") or u"").replace(u"≥", ">=")
+    max_op = text_type(row.get("max_op") or u"").replace(u"≤", "<=")
+    if lo is None and hi is None:
+        return u""
+    if hi is None:
+        return u"W {} {:g}".format(">=" if "=" in min_op else ">", lo)
+    if lo is None:
+        return u"W {} {:g}".format("<=" if "=" in max_op else "<", hi)
+    return u"{:g} {} W {} {:g}".format(lo, "<=" if "=" in min_op else "<", "<=" if "=" in max_op else "<", hi)
+
+
 def positive(value, caption, optional=False):
     if optional and not text_type(value).strip():
         return None

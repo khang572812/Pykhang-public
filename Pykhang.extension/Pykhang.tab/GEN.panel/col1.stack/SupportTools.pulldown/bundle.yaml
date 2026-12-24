@@ -1,0 +1,6 @@
+title: "Support"
+tooltip: "Giá đỡ, ty treo: từng tuyến (Single) hoặc cụm nhiều tuyến, nhiều tầng (Multi)."
+author: "Pykhang"
+layout:
+  - Support
+  - MultiSupport

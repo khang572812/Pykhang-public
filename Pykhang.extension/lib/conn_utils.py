@@ -4,6 +4,7 @@ Helper dùng chung cho thao tác Connector và hình học MEP trong pyRevit.
 Tương thích cả CPython 3 và IronPython (Revit 2020 - 2025+).
 """
 
+import itertools
 import math
 from pyrevit import revit, DB
 from Autodesk.Revit import UI
@@ -741,6 +742,32 @@ def verify_elements_connected(elements=(), connectors=(), label="Kết nối MEP
         if hasattr(conn, "IsConnected") and not conn.IsConnected:
             raise RuntimeError("{}: cổng #{} chưa kết nối kín.".format(label, idx + 1))
     return True
+
+
+def make_tee_at_point(doc, p1, p2, p_branch, pt, label="Tê"):
+    """Tạo Tê/Y tại pt từ 3 đoạn ống; chỉ nhận Tê đã nối kín cả 3 cổng.
+
+    Mỗi thứ tự cổng thử trong một SubTransaction, hỏng thì hoàn tác. Không thứ tự nào
+    đạt thì raise RuntimeError kèm lỗi cuối cùng.
+    """
+    conns = [find_nearest_connector(p, pt, open_only=True) for p in (p1, p2, p_branch)]
+    if not all(conns):
+        raise RuntimeError("{}: không tìm đủ 3 cổng hở.".format(label))
+    last_error = ""
+    for perm in itertools.permutations(conns):
+        st = DB.SubTransaction(doc)
+        try:
+            st.Start()
+            tee = doc.Create.NewTeeFitting(perm[0], perm[1], perm[2])
+            doc.Regenerate()
+            verify_fitting_and_connectors(tee, conns, label=label)
+            if st.Commit() == DB.TransactionStatus.Committed:
+                return tee
+        except Exception as ex:
+            last_error = ex
+        if is_tx_started(st):
+            st.RollBack()
+    raise RuntimeError("{}: không thể tạo và nối kín với 3 cổng hiện tại. {}".format(label, last_error))
 
 
 class _UnresolvedTxError(RuntimeError):
